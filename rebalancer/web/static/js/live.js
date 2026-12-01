@@ -1,0 +1,569 @@
+// Live simulation view: plan, playback, road events and two-stage replanning.
+
+import { get, post } from "./api.js";
+import { CityMap } from "./map.js";
+import { vanStyle } from "./palette.js";
+import { drawTimeline } from "./timeline.js";
+import {
+  announce, announceAuto, clearAlert, clearAutoAnnouncements, el, formData, number,
+  reducedMotion, renderTable, runTask, showAlert, signed, watchScrollRegion,
+} from "./ui.js";
+
+const $ = (id) => document.getElementById(id);
+const TICK_MS = 250;
+const REDUCED_TICK_MS = 1000; // at most one visual update per second
+const DETOUR_PAUSE_MS = 700; // keeps the detour visible before the full replan
+const MAJOR = new Set(["closure", "reopening", "accident", "cleared", "uturn", "detour",
+  "replan", "finish"]);
+
+let state = null;
+let map = null;
+let scenarios = [];
+let playing = false;
+let timer = 0;
+let shownEvents = 0;
+let lastSignature = "";
+// Every plan or reset starts a new session. Answers of older ones are ignored.
+let session = 0;
+// Server calls run one after another, so states always arrive in order.
+let queue = Promise.resolve();
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+export function setScenarios(list, selectedId) {
+  scenarios = list;
+  const select = $("plan-scenario");
+  const keep = selectedId ?? select.value;
+  select.replaceChildren(...list.map((s) => el("option", { value: s.id, text: s.name })));
+  if (list.some((s) => s.id === keep)) select.value = keep;
+  showScenario();
+}
+
+export function chooseScenario(id, vans) {
+  $("plan-scenario").value = id;
+  showScenario();
+  if (vans) $("plan-vans").value = String(vans);
+}
+
+function showScenario() {
+  const scenario = scenarios.find((s) => s.id === $("plan-scenario").value);
+  if (!scenario) return;
+  $("plan-vans").value = String(scenario.van_count);
+  $("scenario-summary").textContent =
+    `${scenario.description} ${scenario.to_move} scooters are missing in deficit zones. ` +
+    `Vans work from ${scenario.start_clock} to ${scenario.deadline_clock}.`;
+}
+
+export function initLive() {
+  $("plan-scenario").addEventListener("change", showScenario);
+  $("plan-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (validateSeed()) buildPlan();
+  });
+  $("plan-seed").addEventListener("input", () => {
+    if ($("plan-seed").hasAttribute("aria-invalid")) validateSeed(false);
+  });
+  $("play").addEventListener("click", () => setPlaying(!playing));
+  $("step").addEventListener("click", step);
+  $("reset").addEventListener("click", reset);
+  $("road").addEventListener("change", showSelectedRoad);
+  $("road-button").addEventListener("click", () => toggleRoad($("road").value));
+  reducedMotion.addEventListener("change", () => {
+    if (state) drawVans();
+    if (playing) schedule();
+  });
+  document.querySelectorAll("#view-live [data-scroll-region]").forEach(watchScrollRegion);
+}
+
+function validateSeed(moveFocus = true) {
+  const input = $("plan-seed");
+  const error = $("plan-seed-error");
+  const valid = input.checkValidity() && input.value !== "";
+  error.hidden = valid;
+  error.textContent = valid ? "" : "Enter a whole number from 0 to 1000000.";
+  if (valid) {
+    input.removeAttribute("aria-invalid");
+    input.setAttribute("aria-describedby", "plan-seed-help");
+  } else {
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", "plan-seed-help plan-seed-error");
+    if (moveFocus) input.focus();
+  }
+  return valid;
+}
+
+async function buildPlan() {
+  setPlaying(false);
+  const body = formData($("plan-form"), ["vans", "seed"]);
+  await runTask($("plan-form"), $("live-results"), {
+    running: "Building the plan",
+    task: async () => {
+      await queue; // let an older playback step finish first
+      const plan = await post("api/simulations", body);
+      const city = await get(`api/city?scenario_id=${encodeURIComponent(body.scenario_id)}`);
+      return { plan, city };
+    },
+    done: ({ plan, city }) => {
+      setPlaying(false);
+      startSession();
+      map = new CityMap($("map"), city, (roadId) => {
+        $("road").value = roadId;
+        showSelectedRoad();
+        toggleRoad(roadId);
+      });
+      fillRoads(city);
+      $("live-empty").hidden = true;
+      $("live-results").hidden = false;
+      show(plan, true);
+      const { km, makespan_min: minutes, missing } = plan.projection;
+      return (
+        `${plan.algorithm} plan ready: ${number(km)} kilometres, longest van time ` +
+        `${number(minutes)} minutes, ${missing} scooters missing. Playback is paused.`
+      );
+    },
+  });
+}
+
+function startSession() {
+  session += 1;
+  shownEvents = 0;
+  lastSignature = "";
+  clearAutoAnnouncements();
+  $("log").replaceChildren();
+}
+
+// ---------------------------------------------------------------------------
+// Server calls
+// ---------------------------------------------------------------------------
+
+/** Queue a call for the current simulation. Returns null if it became stale. */
+function call(action, body) {
+  const mine = session;
+  const result = queue.then(async () => {
+    if (mine !== session || !state) return null;
+    const next = await post(`api/simulations/${state.id}/${action}`, body);
+    return mine === session ? next : null;
+  });
+  queue = result.catch(() => {});
+  return result;
+}
+
+function fail(error) {
+  console.error(error);
+  setPlaying(false);
+  showAlert(`${error.message} Playback is paused.`);
+}
+
+// ---------------------------------------------------------------------------
+// Playback
+// ---------------------------------------------------------------------------
+
+export function pauseLive() {
+  setPlaying(false);
+}
+
+function setPlaying(value) {
+  const wasPlaying = playing;
+  playing = value && state !== null && !state.finished;
+  $("play").textContent = playing ? "Pause" : "Play";
+  clearTimeout(timer);
+  if (playing) {
+    clearAlert();
+    schedule();
+  } else if (wasPlaying && state) {
+    show(state, true);
+  }
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(tick, reducedMotion.matches ? REDUCED_TICK_MS : TICK_MS);
+}
+
+async function tick() {
+  const mine = session;
+  const tickMs = reducedMotion.matches ? REDUCED_TICK_MS : TICK_MS;
+  try {
+    const minutes = (Number($("speed").value) * tickMs) / 1000;
+    const next = await call("advance", { minutes });
+    // Pause freezes the page: a late answer is kept but shown without motion.
+    if (!next) return;
+    const messages = show(next, false);
+    announceAuto(messages);
+    if (next.pending_reoptimise) await finishReplan(true);
+  } catch (error) {
+    if (mine === session) fail(error);
+    return;
+  }
+  if (mine !== session || !playing) return;
+  if (state.finished) {
+    setPlaying(false);
+  } else {
+    schedule();
+  }
+}
+
+async function step() {
+  setPlaying(false);
+  clearAlert();
+  try {
+    const next = await call("advance", { minutes: 1 });
+    if (!next) return;
+    const messages = show(next, true);
+    announce(`${next.now_clock}. ${messages.join(" ") || "No new events."}`);
+    if (next.pending_reoptimise) await finishReplan(false);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+async function reset() {
+  setPlaying(false);
+  clearAlert();
+  if (!state) return;
+  try {
+    startSession(); // makes every waiting answer stale
+    const next = await call("reset");
+    if (!next) return;
+    show(next, true);
+    announce("Simulation reset. Roads closed during the simulation are open again.");
+  } catch (error) {
+    fail(error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Road events
+// ---------------------------------------------------------------------------
+
+function fillRoads(city) {
+  const sorted = [...city.roads].sort((a, b) => a.label.localeCompare(b.label));
+  const old = $("road").value;
+  $("road").replaceChildren(
+    ...sorted.map((road) => el("option", { value: road.id, text: road.label })),
+  );
+  if (sorted.some((road) => road.id === old)) $("road").value = old;
+}
+
+function roadStatus(roadId) {
+  if (state.closed.includes(roadId)) return "closed";
+  return roadId in state.jams ? "slow" : "open";
+}
+
+function showSelectedRoad() {
+  if (!state) return;
+  const roadId = $("road").value;
+  const status = roadStatus(roadId);
+  $("road-button").textContent = status === "closed" ? "Reopen road" : "Close road";
+  $("road-state").textContent = {
+    closed: "This road is closed.",
+    slow: `Slow traffic: travel takes ${state.jams[roadId]} times longer.`,
+    open: "This road is open.",
+  }[status];
+  map.highlight(roadId);
+}
+
+function updateRoadOptions() {
+  for (const option of $("road").options) {
+    const status = roadStatus(option.value);
+    const text = map.roads.get(option.value).label + (status === "open" ? "" : ` (${status})`);
+    if (option.textContent !== text) option.textContent = text;
+  }
+}
+
+async function toggleRoad(roadId) {
+  if (!state) return;
+  clearAlert();
+  if (state.finished) {
+    announce("The work is finished, so road events have no effect. Reset to try again.");
+    $("road-state").textContent = "The work is finished. Reset to try road events again.";
+    return;
+  }
+  const action = state.closed.includes(roadId) ? "open" : "close";
+  try {
+    const next = await call(`roads/${roadId}`, { action, reason: $("reason").value });
+    if (!next) return;
+    announce(show(next, true).join(" "));
+    if (next.pending_reoptimise) await finishReplan(false);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+/** Stage 2. The detour is already on screen while the optimiser works. */
+async function finishReplan(automatic) {
+  const mine = session;
+  await new Promise((resolve) => setTimeout(resolve, DETOUR_PAUSE_MS));
+  if (mine !== session || !state.pending_reoptimise) return;
+  const next = await call("reoptimise");
+  if (!next) return;
+  const messages = show(next, true);
+  if (automatic) announceAuto(messages);
+  else if (messages.length) announce(`${messages.join(" ")} ${comparisonText(next)}`);
+}
+
+function comparisonText({ comparison }) {
+  if (!comparison?.final) return "";
+  const { before, final } = comparison;
+  return (
+    `Total distance changes from ${number(before.km)} to ${number(final.km)} kilometres. ` +
+    `${final.missing} scooters missing.`
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+/**
+ * Show a new state. Tables are rebuilt only after events, steps and pauses,
+ * not on every tick. Returns the new messages that are worth announcing.
+ */
+function show(next, force) {
+  state = next;
+  $("clock").textContent = state.now_clock;
+  $("clock-note").textContent = state.finished
+    ? "Work finished"
+    : `Deadline ${state.scenario.deadline_clock}`;
+  drawVans();
+
+  const messages = appendEvents();
+  const signature = [state.events.length, state.closed, state.pending_reoptimise,
+    state.finished, Object.keys(state.jams)].join("|");
+  if (force || signature !== lastSignature) {
+    lastSignature = signature;
+    drawDetails();
+  } else {
+    drawTimeline($("timeline"), $("timeline-caption"), state);
+  }
+  return messages;
+}
+
+function drawVans() {
+  const snap = reducedMotion.matches;
+  map.updateVans(state, { smooth: playing && !snap, snap });
+}
+
+function appendEvents() {
+  const fresh = state.events.slice(shownEvents);
+  if (!fresh.length) return [];
+  shownEvents = state.events.length;
+  $("log").append(
+    ...fresh.map((event) =>
+      el(
+        "li",
+        { class: MAJOR.has(event.kind) ? "major" : null },
+        el("time", { text: event.clock }),
+        event.message,
+      ),
+    ),
+  );
+  const scroll = $("log-scroll");
+  if (document.activeElement !== scroll) scroll.scrollTop = scroll.scrollHeight;
+  return fresh
+    .filter((event) => MAJOR.has(event.kind) || event.kind === "info")
+    .map((event) => event.message);
+}
+
+function drawDetails() {
+  const { projection } = state;
+  $("m-km").textContent = number(projection.km);
+  $("m-time").textContent = number(projection.makespan_min);
+  $("m-missing").textContent = projection.missing;
+  map.updateState(state);
+  updateRoadOptions();
+  showSelectedRoad();
+  drawTimeline($("timeline"), $("timeline-caption"), state);
+  drawComparison();
+  drawAllocation();
+  drawUnserved();
+  drawRoutes();
+  drawZones();
+  drawRoads();
+}
+
+function vanTag(index) {
+  return el("span", {
+    class: "van-tag",
+    style: `background:${vanStyle(index).color}`,
+    text: state.vans[index].id,
+  });
+}
+
+function change(before, after, digits, unit) {
+  const difference = Number((after - before).toFixed(digits));
+  if (!difference) return "no change";
+  const size = Math.abs(difference).toFixed(digits);
+  return difference > 0 ? `+${size}${unit}, worse` : `−${size}${unit}, better`;
+}
+
+function drawComparison() {
+  const { comparison } = state;
+  if (!comparison) {
+    $("replan-text").textContent = "No replan yet. Close a road that a van plans to use.";
+    $("replan-table").replaceChildren();
+    return;
+  }
+  const { before, detour, final } = comparison;
+  let result = "The detour is active. The full replan is running.";
+  if (final) {
+    result = comparison.accepted
+      ? "The full replan was better, so the vans follow it."
+      : "The full replan was not better, so the vans keep the detour.";
+  } else if (state.finished) {
+    result = "The vans finished with the detour.";
+  }
+  $("replan-text").textContent = `${comparison.cause} ${result}`;
+  const waiting = state.finished ? "Not run" : "Running";
+  const last = final ?? detour;
+  const row = (label, key, digits, unit) => [
+    label,
+    number(before[key], digits),
+    number(detour[key], digits),
+    final ? number(final[key], digits) : waiting,
+    change(before[key], last[key], digits, unit),
+  ];
+  renderTable($("replan-table"), {
+    caption: "Expected final result",
+    columns: [
+      { label: "Metric" },
+      { label: "Before", number: true },
+      { label: "Detour", number: true },
+      { label: "After replan", number: true },
+      { label: "Change" },
+    ],
+    rows: [
+      row("Distance (km)", "km", 1, " km"),
+      row("Longest van time (min)", "makespan_min", 1, " min"),
+      row("Missing scooters", "missing", 0, ""),
+    ],
+  });
+}
+
+function drawAllocation() {
+  renderTable($("allocation"), {
+    caption: "Zones, status and load of each van",
+    columns: [
+      { label: "Van" },
+      { label: "Zones in visiting order", className: "path" },
+      { label: "Now" },
+      { label: "Next stop" },
+      { label: "Load", number: true },
+      { label: "Distance so far (km)", number: true },
+    ],
+    rows: state.vans.map((van, index) => {
+      const next = van.stops.find((stop) => !stop.done);
+      const zones = [...new Set(van.stops.map((stop) => stop.zone_name))];
+      const status = van.status === "done" && !van.stops.length ? "no work" : van.status;
+      return [
+        vanTag(index),
+        zones.join(", ") || "No work",
+        `${van.where} (${status})`,
+        next ? `${next.zone_name}, ${signed(next.delta)}` : "None",
+        `${van.load} of ${van.capacity}`,
+        number(van.km),
+      ];
+    }),
+  });
+}
+
+function drawUnserved() {
+  renderTable($("unserved"), {
+    caption: "Scooters that the current plan cannot move",
+    columns: [
+      { label: "Zone or van" },
+      { label: "Scooters", number: true },
+      { label: "Type" },
+      { label: "Reason" },
+    ],
+    rows: state.unserved.map((item) => {
+      let type = item.amount > 0 ? "Surplus" : "Deficit";
+      if (item.on_board) type = "On board";
+      return [item.name, Math.abs(item.amount), type, item.reason];
+    }),
+    empty: "The current plan serves all zones.",
+  });
+}
+
+function drawRoutes() {
+  const root = $("routes");
+  state.vans.forEach((van, index) => {
+    let box = root.querySelector(`[data-van="${van.id}"]`);
+    if (!box) {
+      box = el("div", { "data-van": van.id });
+      root.append(box);
+    }
+    renderTable(box, {
+      caption: `${van.id} route sheet, ends at minute ${number(van.finish_min)}`,
+      columns: [
+        { label: "Stop" },
+        { label: "Zone" },
+        { label: "Action" },
+        { label: "Path", className: "path" },
+        { label: "Drive (min)", number: true },
+        { label: "Distance (km)", number: true },
+        { label: "Arrival" },
+        { label: "Load after", number: true },
+        { label: "Status" },
+      ],
+      rows: van.stops.map((stop, position) => ({
+        className: stop.done ? "is-done" : null,
+        cells: [
+          position + 1,
+          stop.zone_name,
+          `${stop.delta > 0 ? "Pick up" : "Drop off"} ${Math.abs(stop.delta)}`,
+          stop.path.join(", "),
+          number(stop.minutes),
+          number(stop.km),
+          stop.arrive_clock,
+          stop.load_after,
+          stop.done ? "Done" : "Planned",
+        ],
+      })),
+      empty: `${van.id} has no work in this plan.`,
+    });
+  });
+  for (const box of [...root.children]) {
+    if (!state.vans.some((van) => van.id === box.dataset.van)) box.remove();
+  }
+}
+
+function drawZones() {
+  renderTable($("zones"), {
+    caption: "Scooters in each zone now",
+    columns: [
+      { label: "Zone" },
+      { label: "Now", number: true },
+      { label: "Target", number: true },
+      { label: "Balance" },
+    ],
+    rows: state.zones.map((zone) => {
+      const difference = zone.current - zone.target;
+      let balance = "Balanced";
+      if (difference > 0) balance = `Surplus ${difference}`;
+      if (difference < 0) balance = `Deficit ${-difference}`;
+      return [zone.name, zone.current, zone.target, balance];
+    }),
+  });
+}
+
+function drawRoads() {
+  const label = (roadId) => map.roads.get(roadId).label;
+  const slow = Object.entries(state.jams).filter(([roadId]) => !state.closed.includes(roadId));
+  renderTable($("roads"), {
+    caption: "Roads with a closure or slow traffic",
+    columns: [{ label: "Road" }, { label: "State" }],
+    rows: [
+      ...state.closed.map((roadId) => [label(roadId), "Closed"]),
+      ...slow.map(([roadId, factor]) => [
+        label(roadId),
+        state.accidents.includes(roadId)
+          ? `Accident, travel takes ${factor} times longer`
+          : `Slow, travel takes ${factor} times longer`,
+      ]),
+    ],
+    empty: "All roads are open, without accidents.",
+  });
+}

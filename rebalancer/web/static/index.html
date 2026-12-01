@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scooter Rebalancing Miami</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <h1>Scooter Rebalancing Miami</h1>
+    <nav aria-label="Views">
+      <ul>
+        <li><a href="#live" data-view="live" aria-current="page">Live simulation</a></li>
+        <li><a href="#benchmark" data-view="benchmark">Algorithm benchmark</a></li>
+        <li><a href="#fleet" data-view="fleet">Fleet size</a></li>
+        <li><a href="#day" data-view="day">Full day</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <!-- The only live regions on the page. They must exist before any message. -->
+  <div id="status" class="visually-hidden" role="status" aria-atomic="true"></div>
+  <div id="alert" class="alert" role="alert"></div>
+
+  <main id="main" tabindex="-1">
+    <!-- Live simulation -->
+    <section id="view-live" aria-labelledby="live-title">
+      <h2 id="live-title" tabindex="-1">Live simulation</h2>
+
+      <form id="plan-form" class="toolbar" novalidate>
+        <div class="field field-wide">
+          <label for="plan-scenario">Scenario</label>
+          <select id="plan-scenario" name="scenario_id"></select>
+        </div>
+        <div class="field">
+          <label for="plan-algorithm">Algorithm</label>
+          <select id="plan-algorithm" name="algorithm">
+            <option value="sa">Simulated Annealing</option>
+            <option value="tabu">Tabu Search</option>
+            <option value="greedy">Greedy</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="plan-vans">Vans</label>
+          <select id="plan-vans" name="vans">
+            <option>2</option><option>3</option><option>4</option><option>5</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="plan-seed">Seed</label>
+          <input id="plan-seed" name="seed" type="number" min="0" max="1000000" step="1"
+                 value="1" required aria-describedby="plan-seed-help">
+          <span id="plan-seed-help" class="help">Same seed, same result</span>
+          <span id="plan-seed-error" class="error" hidden></span>
+        </div>
+        <fieldset class="checks">
+          <legend>Road events</legend>
+          <label><input type="checkbox" name="random_accidents"> Random accidents</label>
+          <label><input type="checkbox" name="scripted_events"> Benchmark closures</label>
+        </fieldset>
+        <button class="primary" type="submit">Build plan</button>
+        <div class="run-state" data-run-state></div>
+      </form>
+      <p id="scenario-summary" class="summary"></p>
+
+      <p id="live-empty" class="empty">Choose a scenario and build a plan. The vans and their
+        routes will appear here.</p>
+
+      <div id="live-results" hidden>
+        <div class="live-grid">
+          <div class="map-panel">
+            <div class="map-scroll" data-scroll-region aria-label="City map">
+              <svg id="map" role="img" aria-labelledby="map-title" aria-describedby="map-help">
+                <title id="map-title">Map of Miami with zones, roads and van routes</title>
+              </svg>
+            </div>
+            <p id="map-help" class="help">Click a road to close or reopen it, or use the road
+              controls next to the map. The tables below show the same data as the map.</p>
+            <ul class="legend" aria-label="Map legend">
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-surplus" cx="12" cy="12" r="11"/><text class="zone-text on-dark" x="12" y="12">+4</text></svg> Surplus, pick up</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="zone-deficit" x="2" y="2" width="20" height="20"/><text class="zone-text" x="12" y="12">−4</text></svg> Deficit, drop off</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-balanced" cx="12" cy="12" r="8"/><text class="zone-text" x="12" y="12">0</text></svg> Balanced</li>
+              <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-closed" d="M1 12H35"/><path class="closed-x" d="M12 6l12 12M24 6L12 18"/></svg> Closed road</li>
+              <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-highlight" d="M8 12H28"/></svg> Selected road</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="jam-sign" d="M12 2L23 21H1Z"/><text class="jam-text" x="12" y="15">!</text></svg> Slow traffic</li>
+            </ul>
+          </div>
+
+          <div class="control-panel">
+            <div class="clock-row">
+              <p class="clock"><span class="visually-hidden">Simulation time </span><span id="clock">00:00</span></p>
+              <p id="clock-note" class="clock-note"></p>
+            </div>
+            <div class="playback" role="group" aria-label="Playback">
+              <button id="play" class="primary" type="button">Play</button>
+              <button id="step" type="button">Step 1 min</button>
+              <button id="reset" type="button" aria-describedby="reset-help">Reset</button>
+              <div class="field inline">
+                <label for="speed">Speed</label>
+                <select id="speed">
+                  <option value="1">1 min/s</option>
+                  <option value="2" selected>2 min/s</option>
+                  <option value="5">5 min/s</option>
+                </select>
+              </div>
+            </div>
+            <p id="reset-help" class="help">Reset returns to the first plan and reopens all roads
+              closed during the simulation.</p>
+
+            <dl class="metrics">
+              <div><dt>Total distance</dt><dd><span id="m-km"></span> km</dd></div>
+              <div><dt>Longest van time</dt><dd><span id="m-time"></span> min</dd></div>
+              <div><dt>Missing after plan</dt><dd><span id="m-missing"></span></dd></div>
+            </dl>
+
+            <section class="road-control" aria-labelledby="road-title">
+              <h3 id="road-title">Road events</h3>
+              <div class="field">
+                <label for="road">Road</label>
+                <select id="road"></select>
+              </div>
+              <div class="road-actions">
+                <div class="field">
+                  <label for="reason">Reason</label>
+                  <select id="reason">
+                    <option value="accident">Accident</option>
+                    <option value="road repairs">Road repairs</option>
+                  </select>
+                </div>
+                <button id="road-button" type="button">Close road</button>
+              </div>
+              <p id="road-state" class="help"></p>
+            </section>
+
+            <section aria-labelledby="replan-title">
+              <h3 id="replan-title">Latest replan</h3>
+              <p id="replan-text" class="replan-text"></p>
+              <div id="replan-table"></div>
+            </section>
+          </div>
+        </div>
+
+        <section aria-labelledby="timeline-title">
+          <h3 id="timeline-title">Van loads until the deadline</h3>
+          <figure class="chart">
+            <div class="chart-scroll" data-scroll-region aria-label="Van load chart">
+              <svg id="timeline" role="img" aria-labelledby="timeline-name"></svg>
+            </div>
+            <figcaption id="timeline-caption"></figcaption>
+          </figure>
+        </section>
+
+        <section aria-labelledby="allocation-title">
+          <h3 id="allocation-title">Allocation plan</h3>
+          <div id="allocation"></div>
+        </section>
+
+        <div class="two-columns">
+          <section aria-labelledby="log-title">
+            <h3 id="log-title">Event log</h3>
+            <div id="log-scroll" class="log" data-scroll-region aria-label="Event log">
+              <ol id="log"></ol>
+            </div>
+          </section>
+          <section aria-labelledby="unserved-title">
+            <h3 id="unserved-title">Zones the plan cannot fully serve</h3>
+            <div id="unserved"></div>
+          </section>
+        </div>
+
+        <section aria-labelledby="routes-title">
+          <h3 id="routes-title">Route sheets</h3>
+          <div id="routes" class="route-sheets"></div>
+        </section>
+
+        <div class="two-columns">
+          <section aria-labelledby="zones-title">
+            <h3 id="zones-title">Zones</h3>
+            <div id="zones" class="tall"></div>
+          </section>
+          <section aria-labelledby="roads-title">
+            <h3 id="roads-title">Closed and slow roads</h3>
+            <div id="roads"></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Algorithm benchmark -->
+    <section id="view-benchmark" aria-labelledby="benchmark-title" hidden>
+      <h2 id="benchmark-title" tabindex="-1">Algorithm benchmark</h2>
+      <p class="summary">Greedy, Simulated Annealing and Tabu Search solve the same scenario. Then
+        each best plan is simulated with the scripted road closures.</p>
+      <form id="benchmark-form" class="toolbar">
+        <div class="field field-wide">
+          <label for="benchmark-scenario">Scenario</label>
+          <select id="benchmark-scenario" name="scenario_id"></select>
+        </div>
+        <div class="field">
+          <label for="benchmark-runs">Runs per algorithm</label>
+          <select id="benchmark-runs" name="runs">
+            <option>1</option><option selected>3</option><option>5</option>
+          </select>
+        </div>
+        <button class="primary" type="submit">Run benchmark</button>
+        <div class="run-state" data-run-state></div>
+      </form>
+      <div id="benchmark-results" class="results"></div>
+    </section>
+
+    <!-- Fleet size -->
+    <section id="view-fleet" aria-labelledby="fleet-title" hidden>
+      <h2 id="fleet-title" tabindex="-1">Fleet size</h2>
+      <p class="summary">The same scenario with 2, 3, 4 and 5 vans. Each result is the best of
+        three runs without road events.</p>
+      <form id="fleet-form" class="toolbar">
+        <div class="field field-wide">
+          <label for="fleet-scenario">Scenario</label>
+          <select id="fleet-scenario" name="scenario_id"></select>
+        </div>
+        <div class="field">
+          <label for="fleet-algorithm">Algorithm</label>
+          <select id="fleet-algorithm" name="algorithm">
+            <option value="sa">Simulated Annealing</option>
+            <option value="tabu">Tabu Search</option>
+            <option value="greedy">Greedy</option>
+          </select>
+        </div>
+        <button class="primary" type="submit">Compare fleets</button>
+        <div class="run-state" data-run-state></div>
+      </form>
+      <div id="fleet-results" class="results"></div>
+    </section>
+
+    <!-- Full day -->
+    <section id="view-day" aria-labelledby="day-title" hidden>
+      <h2 id="day-title" tabindex="-1">Full day</h2>
+      <p class="summary">Customers ride in every time slot. The vans rebalance the city before the
+        next slot starts. The same trip requests are also replayed without any vans.</p>
+      <form id="day-form" class="toolbar">
+        <div class="field">
+          <label for="day-scooters">Scooters</label>
+          <select id="day-scooters" name="scooters">
+            <option>150</option><option selected>180</option><option>200</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="day-vans">Vans</label>
+          <select id="day-vans" name="vans">
+            <option>2</option><option selected>3</option><option>4</option><option>5</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="day-algorithm">Algorithm</label>
+          <select id="day-algorithm" name="algorithm">
+            <option value="sa">Simulated Annealing</option>
+            <option value="tabu">Tabu Search</option>
+            <option value="greedy">Greedy</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="day-seed">Day</label>
+          <select id="day-seed" name="seed">
+            <option value="1">Day 1</option><option value="2">Day 2</option>
+            <option value="3">Day 3</option>
+          </select>
+        </div>
+        <fieldset class="checks">
+          <legend>Road events</legend>
+          <label><input type="checkbox" name="random_accidents" checked> Random accidents</label>
+        </fieldset>
+        <button class="primary" type="submit">Simulate day</button>
+        <div class="run-state" data-run-state></div>
+      </form>
+      <div id="day-results" class="results"></div>
+    </section>
+  </main>
+</body>
+</html>
