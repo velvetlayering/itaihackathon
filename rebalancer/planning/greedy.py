@@ -73,50 +73,56 @@ def best_insertion(
     """Put an unassigned job where it adds the least distance (time breaks ties).
 
     The added distance of a pair of positions depends only on the neighbouring
-    zones, so it costs O(1). The full check of capacity, deadline and order
-    runs only for pairs that can still win.
+    zones, so it costs O(1). The same holds for a lower bound on the added time
+    (driving only, since an insertion never removes a stop). The full check of
+    capacity, deadline and order runs only for pairs that can still win.
     """
     job, jobs = solution.jobs[job_id], solution.jobs
     far = float("inf")
     no_leg = (far, far)
 
-    def km(a: str, b: str | None) -> float:
-        return 0.0 if b is None else problem.legs.get((a, b), no_leg)[0]
+    def leg(a: str, b: str | None) -> tuple[float, float]:
+        return (0.0, 0.0) if b is None else problem.legs.get((a, b), no_leg)
 
     best_key, best_van, best_route = None, -1, ()
     van_indexes = [job.van] if job.on_board else range(len(problem.vans))
     for index in van_indexes:
         route = solution.routes[index]
         size = len(route)
+        time_left = problem.horizon_min - solution.stats[index][1] + 1e-6
         # zones[i] is the zone before position i, zones[i + 1] the one after it.
         zones: list[str | None] = [problem.vans[index].node]
         zones += [jobs[t].source if t > 0 else jobs[-t].target for t in route]
         zones.append(None)
 
-        def detour(zone: str, i: int) -> float:
+        def added_by(first: str, last: str, i: int) -> tuple[float, float]:
+            """Extra (km, minutes) of driving to visit first, then last, at i."""
             before, after = zones[i], zones[i + 1]
-            return km(before, zone) + km(zone, after) - km(before, after)
+            parts = (leg(before, first), leg(first, last), leg(last, after))
+            old = leg(before, after)
+            return (
+                parts[0][0] + parts[1][0] + parts[2][0] - old[0],
+                parts[0][1] + parts[1][1] + parts[2][1] - old[1],
+            )
 
-        drop_cost = [detour(job.target, j) for j in range(size + 1)]
-        pairs: list[tuple[float, int, int]] = []
+        drop = [added_by(job.target, job.target, j) for j in range(size + 1)]
+        pairs: list[tuple[float, float, int, int]] = []
         if job.on_board:
-            pairs = [(drop_cost[j], j, j) for j in range(size + 1)]
+            pairs = [(km, minutes, j, j) for j, (km, minutes) in enumerate(drop)]
         else:
             for i in range(size + 1):
-                before, after = zones[i], zones[i + 1]
-                together = (
-                    km(before, job.source)
-                    + km(job.source, job.target)
-                    + km(job.target, after)
-                    - km(before, after)
+                pairs.append((*added_by(job.source, job.target, i), i, i))
+                pick_km, pick_minutes = added_by(job.source, job.source, i)
+                pairs.extend(
+                    (pick_km + drop[j][0], pick_minutes + drop[j][1], i, j)
+                    for j in range(i + 1, size + 1)
                 )
-                pairs.append((together, i, i))
-                pick_cost = detour(job.source, i)
-                pairs.extend((pick_cost + drop_cost[j], i, j) for j in range(i + 1, size + 1))
 
-        for added, i, j in pairs:
+        for added, minutes, i, j in pairs:
+            if minutes > time_left or added == far:
+                continue
             added = round(added, 6)
-            if added == far or (best_key is not None and added > best_key[0]):
+            if best_key is not None and added > best_key[0]:
                 continue
             pickup = () if job.on_board else (job_id,)
             candidate = route[:i] + pickup + route[i:j] + (-job_id,) + route[j:]
