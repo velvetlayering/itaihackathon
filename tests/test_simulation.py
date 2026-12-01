@@ -172,3 +172,35 @@ def test_full_day_keeps_every_scooter():
     assert sum(r.lost_with_rebalancing for r in reports) < sum(
         r.lost_without_rebalancing for r in reports
     )
+
+
+def test_projection_and_real_route_match_the_final_result():
+    scenario = random_scenario(6)
+    simulation, plan = start(scenario)
+    first = simulation.projection()
+    assert first.km == pytest.approx(plan.total_km)
+    assert first.makespan_min == pytest.approx(plan.makespan_min)
+    simulation.advance(13.3)
+    used = [r for van in simulation.vans for r in simulation.remaining_roads(van)]
+    simulation.close_road(used[0])
+    comparison = simulation.comparison
+    assert comparison.before.km == pytest.approx(first.km)
+    assert comparison.final is not None
+    expected = simulation.projection()
+    simulation.run_to_end()
+    assert simulation.total_km == pytest.approx(expected.km)
+    assert simulation.makespan_min == pytest.approx(expected.makespan_min)
+    assert simulation.projection().missing == expected.missing == 0
+    for van in simulation.vans:
+        assert sum(visit.km for visit in van.done) <= van.km + 1e-6
+        for visit in van.done:
+            assert visit.nodes[-1] == visit.stop.zone
+            for a, b in zip(visit.nodes, visit.nodes[1:]):
+                assert a == b or any(r.other(a) == b for r in scenario.city.adjacency[a])
+
+
+def test_event_log_follows_the_clock():
+    simulation, _ = start(random_scenario(1))
+    simulation.advance(1000)
+    times = [event.at_min for event in simulation.events]
+    assert times == sorted(times) and len(times) > 5

@@ -1,7 +1,7 @@
 """Dynamic replanning after a closure, a reopened road or an accident.
 
 Stage 1, `detour`: keep every stop in the same order and let A* find new paths.
-        It takes milliseconds, so the vans get instructions at once. If a stop
+        It takes a few milliseconds, so the vans get instructions at once. If a stop
         became unreachable or too late, only the affected jobs are taken out
         and inserted again where they still fit.
 Stage 2, `reoptimise`: a short optimiser run over ALL vans, starting from their
