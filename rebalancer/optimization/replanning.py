@@ -28,7 +28,7 @@ from rebalancer.planning.solution import (
     route_stops,
 )
 
-REPLAN_EFFORT = 0.15  # share of the full iteration budget
+REPLAN_EFFORT = 0.3  # share of the full iteration budget
 
 
 @dataclass

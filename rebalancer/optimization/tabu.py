@@ -6,6 +6,12 @@ tabu: they must not be changed again for `tenure` iterations, so the search
 cannot simply undo its last steps.
 
 Aspiration: a tabu move is allowed when it gives a new best solution.
+
+Two details matter a lot in this problem:
+- Equal-cost moves are allowed. Pairing zones in a different way often costs
+  nothing at first, yet it is the only road to a better plan (a plateau).
+- After many iterations without a new best, the search restarts from the best
+  solution after a few random moves (a kick), so it does not repeat itself.
 """
 
 from __future__ import annotations
@@ -23,7 +29,8 @@ class TabuParams:
     iterations: int = 1_500
     candidates: int = 60
     tenure: int = 3
-    restart_after: int = 100  # go back to the best after this many failures
+    restart_after: int = 100  # iterations without a new best
+    kick_moves: int = 4  # random moves made after each restart
 
 
 def tabu_search(
@@ -44,8 +51,8 @@ def tabu_search(
             if move is None:
                 continue
             candidate, touched = move
-            if candidate.key == current.key:
-                continue  # staying on a plateau would waste the iteration
+            if candidate.routes == current.routes and candidate.jobs == current.jobs:
+                continue  # nothing changed
             is_tabu = any(tabu_until.get(job_id, 0) > iteration for job_id in touched)
             if is_tabu and not candidate.key < best.key:
                 continue
@@ -62,4 +69,8 @@ def tabu_search(
         if iteration - last_improvement >= params.restart_after:
             current, last_improvement = best, iteration
             tabu_until.clear()
+            for _ in range(params.kick_moves):
+                move = random_neighbour(problem, current, rng)
+                if move is not None and move[0].missing <= best.missing:
+                    current = move[0]
     return best
