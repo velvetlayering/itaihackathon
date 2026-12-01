@@ -24,7 +24,10 @@ let picker = null;
 let wantedVans = null;
 let officialScore = null; // belongs to the first plan, later answers do not have it
 let lastPlanVersion = "";
-let visibleRoads = new Set(); // links on a benchmark map: planned, closed or in use
+// Links on a benchmark map. `visibleRoads` only grows until Build plan or Reset, so
+// nothing disappears from the map. `plannedRoads` belongs to the current plan.
+let visibleRoads = new Set();
+let plannedRoads = new Set();
 let playing = false;
 let timer = 0;
 let shownEvents = 0;
@@ -134,8 +137,7 @@ async function buildPlan() {
       setPlaying(false);
       startSession();
       officialScore = plan.official_score;
-      lastPlanVersion = "";
-      visibleRoads = new Set();
+      forgetRoads();
       map = new CityMap($("map"), city, (roadId) => {
         $("road").value = roadId;
         showSelectedRoad();
@@ -296,6 +298,7 @@ async function reset() {
     startSession(); // makes every waiting answer stale
     const next = await call("reset");
     if (!next) return;
+    forgetRoads(); // only now: after a failed reset, the old roads must stay
     show(next, true);
     say("Simulation reset. Roads closed during the simulation are open again.");
   } catch (error) {
@@ -316,10 +319,16 @@ function fillRoads(roads) {
   if (sorted.some((road) => road.id === old)) $("road").value = old;
 }
 
+function forgetRoads() {
+  lastPlanVersion = "";
+  visibleRoads = new Set();
+  plannedRoads = new Set();
+}
+
 /**
  * Benchmark maps only. The map and the road list always offer the same links:
- * planned when the current plan was made, in use, closed or selected. They
- * change with a new plan, not each time a van finishes a link.
+ * every link that was planned, in use, closed or selected since Build plan or
+ * Reset. Links that a van has passed or a replan has dropped stay visible.
  */
 function updateVisibleRoads() {
   const version = [session, state.closed.join(), ...state.events
@@ -327,19 +336,22 @@ function updateVisibleRoads() {
     .map((event) => event.clock + event.message)].join("|");
   if (version !== lastPlanVersion) {
     lastPlanVersion = version;
-    visibleRoads = new Set(state.closed);
+    plannedRoads = new Set(state.closed);
     for (const van of state.vans) {
-      for (const roadId of van.remaining_roads) visibleRoads.add(roadId);
-      if (van.position.road_id) visibleRoads.add(van.position.road_id);
+      for (const roadId of van.remaining_roads) plannedRoads.add(roadId);
+      if (van.position.road_id) plannedRoads.add(van.position.road_id);
     }
+    // Before the focus check below, so no link gets lost while the list waits.
+    for (const roadId of plannedRoads) visibleRoads.add(roadId);
   }
   const select = $("road");
   // Updated on blur. An empty list is filled at once, so it never looks as if
   // the plan had no trips.
   if (document.activeElement === select && select.options.length) return;
 
-  const shown = new Set(visibleRoads);
-  if (select.value) shown.add(select.value);
+  if (select.value) visibleRoads.add(select.value);
+  const shown = visibleRoads;
+  // Needed after Reset, when the list still has links from the old session.
   for (const option of [...select.options]) {
     if (!shown.has(option.value)) option.remove();
   }
@@ -389,7 +401,7 @@ function updateRoadOptions() {
   for (const option of $("road").options) {
     const status = roadStatus(option.value);
     const notes = status === "open" ? [] : [status];
-    if (map.isComplete && !visibleRoads.has(option.value)) notes.push("not in current plan");
+    if (map.isComplete && !plannedRoads.has(option.value)) notes.push("not in current plan");
     const text =
       map.roads.get(option.value).label + (notes.length ? ` (${notes.join(", ")})` : "");
     if (option.textContent !== text) option.textContent = text;
