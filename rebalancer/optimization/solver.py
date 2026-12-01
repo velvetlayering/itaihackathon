@@ -30,6 +30,8 @@ def improve(
     result depends on the seed and the effort but not on the computer speed."""
     if algorithm not in ALGORITHMS:
         raise ValueError(f"Unknown algorithm '{algorithm}'")
+    if not problem.vans or not initial.jobs:
+        return initial  # nothing to optimise
     if algorithm == "sa":
         params = AnnealingParams()
         iterations = max(1, int(params.iterations * effort))

@@ -71,6 +71,6 @@ def tabu_search(
             tabu_until.clear()
             for _ in range(params.kick_moves):
                 move = random_neighbour(problem, current, rng)
-                if move is not None and move[0].missing <= best.missing:
+                if move is not None and move[0].penalty <= best.penalty:
                     current = move[0]
     return best

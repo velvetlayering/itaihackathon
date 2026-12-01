@@ -98,7 +98,10 @@ def test_encoding_stops_keeps_the_route():
     plan = solve(problem, "sa", effort=0.1)
     stops = [route.stops for route in plan.routes]
     jobs, routes = encode_stops(problem, stops)
-    assert [route_stops(jobs, route) for route in routes] == stops
+    decoded = [
+        route_stops(problem, van, jobs, route) for van, route in zip(problem.vans, routes)
+    ]
+    assert decoded == stops
 
 
 def test_detour_keeps_stops_and_avoids_the_closed_road():

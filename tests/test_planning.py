@@ -65,10 +65,10 @@ def test_reason_unreachable():
     }
 
 
-def test_reason_deadline():
+def test_reason_limits():
     assert unserved(make_scenario({"ballpark": 5, "um": -5}, horizon=5)) == {
-        ("ballpark", 5, "deadline"),
-        ("um", -5, "deadline"),
+        ("ballpark", 5, "limits"),
+        ("um", -5, "limits"),
     }
 
 
@@ -111,7 +111,7 @@ def test_validator_finds_broken_plans():
     assert validate_plan(problem, with_first_leg(arrive_min=0.5))
     assert validate_plan(problem, with_first_leg(load_after=1))
     assert validate_plan(problem, replace(good, routes=[replace(good.routes[0], km=1)]))
-    assert validate_plan(problem, replace(good, unserved=[Unserved("um", 1, "deadline")]))
+    assert validate_plan(problem, replace(good, unserved=[Unserved("um", 1, "limits")]))
     assert validate_plan(problem, replace(good, routes=[]))
 
     used = set(good.routes[0].legs[0].path.road_ids)

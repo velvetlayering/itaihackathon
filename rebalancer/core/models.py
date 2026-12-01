@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from math import asin, cos, radians, sin, sqrt
+from math import asin, cos, inf, radians, sin, sqrt
+from typing import Any
 
 VAN_CAPACITY = 10
 DEFAULT_SERVICE_MIN = 2.0
@@ -132,6 +133,21 @@ class VanSpec:
     id: str
     start: str
     capacity: int = VAN_CAPACITY
+    max_km: float = inf
+    shift_min: float = inf  # own limit; the deadline of the scenario also applies
+
+
+@dataclass(frozen=True)
+class ScoreWeights:
+    """Cost of a plan = missing x M + uncollected x C + total km.
+
+    The default makes one missing scooter cost more than any detour. The goal is
+    then lexicographic in practice: first move everything, then save distance.
+    The shared benchmark brings its own weights.
+    """
+
+    missing: float = 1000.0
+    uncollected: float = 1000.0
 
 
 @dataclass(frozen=True)
@@ -161,6 +177,12 @@ class Scenario:
     closed_roads: frozenset[str] = frozenset()
     events: list[RoadEvent] = field(default_factory=list)
     description: str = ""
+    # Rules of the shared benchmark. The defaults switch them off.
+    service_per_scooter_min: float = 0.0
+    depot: str | None = None  # vans unload here and must return at the end
+    collect: dict[str, int] = field(default_factory=dict)  # low-battery scooters
+    weights: ScoreWeights = ScoreWeights()
+    official_case: dict[str, Any] | None = None  # original JSON for the evaluator
 
     @property
     def horizon_min(self) -> float:
@@ -179,7 +201,8 @@ class VanState:
     """Where a van can start its (remaining) work.
 
     `ready_min` counts from now. It is above 0 when the van must first finish
-    a road segment, a U-turn or a stop. `load` is already on board.
+    a road segment, a U-turn or a stop. `load` (charged) and `low` (low-battery)
+    scooters are already on board and share the capacity.
     """
 
     id: str
@@ -187,6 +210,9 @@ class VanState:
     capacity: int = VAN_CAPACITY
     load: int = 0
     ready_min: float = 0.0
+    low: int = 0
+    max_km: float = inf  # distance that the van may still drive
+    limit_min: float = inf  # minutes from now until the end of its shift
 
 
 @dataclass(frozen=True)
@@ -204,10 +230,19 @@ class PathResult:
 
 @dataclass(frozen=True)
 class Stop:
-    """`delta` above 0 means pick up, below 0 means drop off."""
+    """Actions at one place.
+
+    `delta`    charged scooters: above 0 pick up, below 0 drop off
+    `collect`  low-battery scooters: above 0 collect; below 0 unload, depot only
+    """
 
     zone: str
     delta: int
+    collect: int = 0
+
+    @property
+    def handled(self) -> int:
+        return abs(self.delta) + abs(self.collect)
 
 
 @dataclass(frozen=True)
@@ -239,7 +274,8 @@ class Unserved:
 
     place: str  # zone id, or van id when the scooters are stuck on board
     amount: int  # same sign convention as `Scenario.imbalance`
-    reason: str  # "unreachable", "no_counterpart", "deadline" or "on_board"
+    reason: str  # "unreachable", "no_counterpart", "limits" or "on_board"
+    low_battery: bool = False  # True for scooters that should be collected
 
 
 @dataclass

@@ -100,8 +100,8 @@ def swap_targets(problem: PlanningProblem, solution: Solution, rng: Random) -> M
     if solution.jobs[a_id].qty < solution.jobs[b_id].qty:
         a_id, b_id = b_id, a_id
     a, b = solution.jobs[a_id], solution.jobs[b_id]
-    if a.target == b.target:
-        return None
+    if a.target == b.target or a.collect or b.collect:
+        return None  # collect jobs always end at the depot
     jobs = dict(solution.jobs)
     jobs[a_id] = replace(a, target=b.target, qty=b.qty)
     jobs[b_id] = replace(b, target=a.target)
@@ -156,7 +156,7 @@ def merge_jobs(problem: PlanningProblem, solution: Solution, rng: Random) -> Mov
     groups: dict[tuple, list[int]] = {}
     for job_id in sorted(solution.jobs.keys() - solution.unassigned):
         job = solution.jobs[job_id]
-        groups.setdefault((job.source, job.target, job.van), []).append(job_id)
+        groups.setdefault((job.source, job.target, job.van, job.collect), []).append(job_id)
     candidates = [ids for ids in groups.values() if len(ids) > 1]
     if not candidates:
         return None
@@ -181,7 +181,8 @@ def rebuild_zone(problem: PlanningProblem, solution: Solution, rng: Random) -> M
     if job_id is None:
         return None
     job = solution.jobs[job_id]
-    zone = job.target if job.on_board or rng.random() < 0.5 else job.source
+    use_target = job.on_board or (not job.collect and rng.random() < 0.5)
+    zone = job.target if use_target else job.source
     removed = [
         other.id
         for other in solution.jobs.values()
@@ -235,6 +236,8 @@ def use_other_zone(
     """
     left = dict(problem.imbalance)
     for job in solution.jobs.values():
+        if job.collect:
+            continue
         if job.source is not None:
             left[job.source] -= job.qty
         left[job.target] += job.qty
@@ -243,6 +246,8 @@ def use_other_zone(
     if not spare or job_id is None:
         return None
     zone, job = rng.choice(spare), solution.jobs[job_id]
+    if job.collect:
+        return None
     if abs(left[zone]) < job.qty or (left[zone] > 0 and job.on_board):
         return None
     changed = replace(job, source=zone) if left[zone] > 0 else replace(job, target=zone)
@@ -274,7 +279,7 @@ _WEIGHTS = [weight for _, weight in _MOVES]
 def random_neighbour(
     problem: PlanningProblem, solution: Solution, rng: Random
 ) -> Move | None:
-    if solution.missing and rng.random() < 0.05:
+    if solution.unassigned and rng.random() < 0.05:
         return serve_unassigned(problem, solution, rng)
     if rng.random() < 0.02:
         return use_other_zone(problem, solution, rng)
