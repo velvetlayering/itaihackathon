@@ -51,7 +51,12 @@ export class CityMap {
     this.city = city;
     this.places = new Map(city.places.map((place) => [place.id, place]));
     this.roads = new Map(city.roads.map((road) => [road.id, road]));
+    // Benchmark maps join every two places, up to 2080 links. Only the links
+    // that matter are drawn; see setVisibleRoads.
+    this.isComplete = city.id === "complete-graph";
+    this.onRoadClick = onRoadClick;
     this.setProjection();
+    root.classList.toggle("plain", city.id !== "miami");
 
     // Keep <title>, replace everything else.
     for (const node of [...root.children]) if (node.tagName !== "title") node.remove();
@@ -60,11 +65,11 @@ export class CityMap {
     const layer = () => root.appendChild(svg("g"));
     const background = layer();
     this.highlightLayer = layer();
-    const roadLayer = layer();
+    this.roadLayer = layer();
     this.routeLayer = layer();
     this.roadStateLayer = layer();
     const placeLayer = layer();
-    const hitLayer = layer();
+    this.hitLayer = layer();
     this.zoneLayer = layer();
     const labelLayer = layer();
     this.vanLayer = layer();
@@ -80,30 +85,63 @@ export class CityMap {
         labelLayer.append(svg("text", { class: `area-label ${extra}`, x, y, text }));
       }
     }
-    for (const road of city.roads) {
-      const line = this.roadLine(road);
-      roadLayer.append(
-        svg("line", { class: "road", "stroke-width": ROAD_WIDTH[road.type], ...line }),
-      );
-      const hit = svg("line", { class: "road-hit", ...line }, svg("title", { text: road.label }));
-      hit.addEventListener("click", () => onRoadClick(road.id));
-      hitLayer.append(hit);
-    }
+    if (!this.isComplete) this.setVisibleRoads(new Set(this.roads.keys()));
     for (const place of city.places) {
-      const [cx, cy] = this.placePoint(place.id);
-      placeLayer.append(svg("circle", { class: "junction", cx, cy, r: 4.5 }));
+      const [x, y] = this.placePoint(place.id);
+      if (this.isComplete && place.id === "depot") {
+        placeLayer.append(
+          svg("path", { class: "depot", d: `M${x} ${y - 19}l19 19l-19 19l-19 -19z` }),
+        );
+      } else {
+        placeLayer.append(svg("circle", { class: "junction", cx: x, cy: y, r: 4.5 }));
+      }
+      if (this.isComplete) {
+        const text = place.id === "depot" ? "Depot" : place.id;
+        // Labels of places near the right edge go to the left side.
+        const onLeft = x > WIDTH - 90;
+        labelLayer.append(
+          svg("text", { class: "place-label", x: x + (onLeft ? -21 : 21), y: y + 5,
+            "text-anchor": onLeft ? "end" : "start", text }),
+        );
+      }
     }
+  }
+
+  /** Draw exactly these roads and make them clickable. */
+  setVisibleRoads(roadIds) {
+    const lines = [];
+    const hits = [];
+    for (const roadId of roadIds) {
+      const road = this.roads.get(roadId);
+      const line = this.roadLine(road);
+      const width = this.isComplete ? 2 : ROAD_WIDTH[road.type];
+      lines.push(svg("line", { class: "road", "stroke-width": width, ...line }));
+      const hit = svg("line", { class: "road-hit", ...line }, svg("title", { text: road.label }));
+      hit.addEventListener("click", () => this.onRoadClick(roadId));
+      hits.push(hit);
+    }
+    this.roadLayer.replaceChildren(...lines);
+    this.hitLayer.replaceChildren(...hits);
   }
 
   setProjection() {
     const isMiami = this.city.id === "miami";
     const lats = this.city.places.map((place) => place.lat);
     const lons = this.city.places.map((place) => place.lon);
-    const pad = isMiami ? 0.0075 : (Math.max(...lats) - Math.min(...lats)) * 0.08 || 0.01;
-    this.top = Math.max(...lats) + pad;
-    this.left = Math.min(...lons) - pad;
-    const bottom = Math.min(...lats) - pad;
-    const right = Math.max(...lons) + pad;
+    const size = Math.max(
+      Math.max(...lats) - Math.min(...lats), Math.max(...lons) - Math.min(...lons),
+    );
+    const pad = isMiami ? 0.0075 : size * 0.08 || 0.01;
+    // Other maps always use the full width, because a tall, narrow map would
+    // make all labels small. A map of points on one line gets a minimum height.
+    const missing = (values, wanted) =>
+      isMiami ? 0 : Math.max(0, wanted - (Math.max(...values) - Math.min(...values))) / 2;
+    const extraLat = pad + missing(lats, size * 0.4);
+    const extraLon = pad + missing(lons, size);
+    this.top = Math.max(...lats) + extraLat;
+    this.left = Math.min(...lons) - extraLon;
+    const bottom = Math.min(...lats) - extraLat;
+    const right = Math.max(...lons) + extraLon;
     this.lonFactor = Math.cos((((this.top + bottom) / 2) * Math.PI) / 180);
     this.scale = WIDTH / ((right - this.left) * this.lonFactor);
     this.height = Math.round((this.top - bottom) * this.scale);

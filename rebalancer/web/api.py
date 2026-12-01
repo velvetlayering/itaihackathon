@@ -18,13 +18,20 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from rebalancer.benchmarks.runner import compare_fleets, run_benchmark, with_fleet
-from rebalancer.benchmarks.scenario_io import load_all
+from rebalancer.benchmarks import official, suite
+from rebalancer.benchmarks.runner import (
+    BASELINES,
+    baseline_totals,
+    checked_totals,
+    compare_fleets,
+    run_benchmark,
+    with_fleet,
+)
+from rebalancer.benchmarks.scenario_io import load_case, load_demos
 from rebalancer.city.miami import load_miami
 from rebalancer.core.models import Plan, Scenario
 from rebalancer.optimization.solver import solve
 from rebalancer.planning.problem import problem_from_scenario
-from rebalancer.planning.validator import validate_plan
 from rebalancer.simulation.day import run_day
 from rebalancer.simulation.engine import Simulation
 from rebalancer.web import serialize
@@ -38,6 +45,8 @@ app = FastAPI(title="Scooter rebalancing")
 class PlanRequest(BaseModel):
     scenario_id: str
     algorithm: Algorithm = "sa"
+    # Only for Miami: a benchmark case always keeps its own fleet and has no
+    # road types, so random accidents make no sense there.
     vans: int = Field(default=3, ge=2, le=5)
     seed: int = Field(default=1, ge=0, le=1_000_000)
     random_accidents: bool = False
@@ -80,17 +89,20 @@ class Session:
     lock: Lock = field(default_factory=Lock)
 
 
-_scenarios = load_all()
+_demos = load_demos()
 _day_scenarios: dict[str, Scenario] = {}
 _sessions: OrderedDict[str, Session] = OrderedDict()
 _sessions_lock = Lock()
 
 
 def _scenario(scenario_id: str) -> Scenario:
-    scenario = _scenarios.get(scenario_id) or _day_scenarios.get(scenario_id)
-    if scenario is None:
-        raise HTTPException(404, f"Unknown scenario '{scenario_id}'")
-    return scenario
+    scenario = _demos.get(scenario_id) or _day_scenarios.get(scenario_id)
+    if scenario is not None:
+        return scenario
+    try:
+        return load_case(scenario_id)
+    except KeyError:
+        raise HTTPException(404, f"Unknown scenario '{scenario_id}'") from None
 
 
 def _session(session_id: str) -> Session:
@@ -102,12 +114,13 @@ def _session(session_id: str) -> Session:
 
 
 def _new_simulation(request: PlanRequest, scenario: Scenario, plan: Plan) -> Simulation:
+    is_shared = scenario.official_case is not None
     return Simulation(
         scenario,
         plan,
         request.algorithm,
         request.seed,
-        random_accidents=request.random_accidents,
+        random_accidents=request.random_accidents and not is_shared,
         scripted_events=request.scripted_events,
         auto_reoptimise=False,  # the page shows the detour first, then stage 2
     )
@@ -120,19 +133,36 @@ def get_city(scenario_id: str | None = None) -> dict[str, Any]:
 
 
 @app.get("/api/scenarios")
-def get_scenarios() -> list[dict[str, Any]]:
-    everything = [*_scenarios.values(), *_day_scenarios.values()]
-    return [serialize.scenario_json(scenario) for scenario in everything]
+def get_scenarios() -> list[dict[str, str]]:
+    """Ids for the lists. Case files are read only when a case is selected."""
+    items = [
+        {"id": case_id, "name": case_id, "group": f"Benchmark: {entry['difficulty']}"}
+        for case_id, entry in official.case_index().items()
+    ]
+    items.sort(key=lambda item: item["id"])
+    levels = [f"Benchmark: {level}" for level in suite.LEVELS]
+    items.sort(key=lambda item: levels.index(item["group"]))
+    for group, scenarios in (
+        ("Miami road demo", _demos),
+        ("Last simulated day", _day_scenarios),
+    ):
+        items += [{"id": s.id, "name": s.name, "group": group} for s in scenarios.values()]
+    return items
+
+
+@app.get("/api/scenarios/{scenario_id}")
+def get_scenario(scenario_id: str) -> dict[str, Any]:
+    return serialize.scenario_json(_scenario(scenario_id))
 
 
 @app.post("/api/simulations")
 def create_simulation(request: PlanRequest) -> dict[str, Any]:
-    scenario = with_fleet(_scenario(request.scenario_id), request.vans)
+    scenario = _scenario(request.scenario_id)
+    if scenario.official_case is None:
+        scenario = with_fleet(scenario, request.vans)
     problem = problem_from_scenario(scenario)
     plan = solve(problem, request.algorithm, request.seed)
-    errors = validate_plan(problem, plan)
-    if errors:
-        raise HTTPException(500, f"The plan failed validation: {errors[0]}")
+    totals = checked_totals(scenario, problem, plan)
     session = Session(request, scenario, plan, _new_simulation(request, scenario, plan))
     session_id = uuid4().hex
     with _sessions_lock:
@@ -141,6 +171,8 @@ def create_simulation(request: PlanRequest) -> dict[str, Any]:
             _sessions.popitem(last=False)
     data = serialize.simulation_json(session_id, session.simulation)
     data["runtime_s"] = plan.runtime_s
+    # Fixed for this plan. Closures are our extension and have no official score.
+    data["official_score"] = totals.score if scenario.official_case is not None else None
     return data
 
 
@@ -186,15 +218,32 @@ def reset(session_id: str) -> dict[str, Any]:
 def benchmark(request: BenchmarkRequest) -> dict[str, Any]:
     scenario = _scenario(request.scenario_id)
     results = run_benchmark(scenario, tuple(range(1, request.runs + 1)))
+    baselines = []
+    if scenario.official_case is not None:
+        for method, name in BASELINES.items():
+            totals, runtime = baseline_totals(scenario, method)
+            baselines.append(
+                {"name": name, "runtime_s": runtime, **serialize.totals_json(totals)}
+            )
     return {
         "scenario": serialize.scenario_json(scenario),
+        "baselines": baselines,
         "results": [serialize.algorithm_result_json(result) for result in results],
     }
+
+
+@app.get("/api/benchmark/summary")
+def benchmark_summary() -> dict[str, Any]:
+    """Saved results of all cases. A new run takes many minutes, so it is a
+    separate command: python -m rebalancer suite"""
+    return {"summary": suite.load_summary()}
 
 
 @app.post("/api/fleet")
 def fleet(request: FleetRequest) -> dict[str, Any]:
     scenario = _scenario(request.scenario_id)
+    if not scenario.vans:
+        raise HTTPException(422, "This case has no vans, so fleets cannot be compared.")
     results = compare_fleets(scenario, request.algorithm)
     return {
         "scenario": serialize.scenario_json(scenario),

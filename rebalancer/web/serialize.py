@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from rebalancer.benchmarks.report import REASON_TEXT, clock
-from rebalancer.benchmarks.runner import AlgorithmResult, FleetResult
+from rebalancer.benchmarks.adapters.shared import COMPLETE_GRAPH
+from rebalancer.benchmarks.report import REASON_TEXT, action_text, clock
+from rebalancer.benchmarks.runner import AlgorithmResult, FleetResult, PlanTotals
 from rebalancer.city.traffic import SLOT_MULTIPLIER
-from rebalancer.core.models import City, Plan, Scenario, Unserved
+from rebalancer.core.models import City, Scenario, Unserved
 from rebalancer.optimization.solver import ALGORITHMS
 from rebalancer.simulation.day import SlotReport
 from rebalancer.simulation.engine import Projection, Simulation, SimVan
@@ -30,7 +31,11 @@ def city_json(city: City) -> dict[str, Any]:
                 "type": r.type.value,
                 "km": r.km,
                 # Unique in lists: several roads could share a street name.
-                "label": f"{r.name}: {city.places[r.a].name} to {city.places[r.b].name}",
+                "label": (
+                    f"{city.places[r.a].name} to {city.places[r.b].name}"
+                    if city.id == COMPLETE_GRAPH
+                    else f"{r.name}: {city.places[r.a].name} to {city.places[r.b].name}"
+                ),
             }
             for r in city.roads.values()
         ],
@@ -42,6 +47,7 @@ def scenario_json(scenario: Scenario) -> dict[str, Any]:
         "id": scenario.id,
         "name": scenario.name,
         "description": scenario.description,
+        "shared": scenario.official_case is not None,
         "slot": scenario.slot.value,
         "van_count": len(scenario.vans),
         "start_clock": clock(scenario, 0),
@@ -49,6 +55,8 @@ def scenario_json(scenario: Scenario) -> dict[str, Any]:
         "horizon_min": scenario.horizon_min,
         "scooters": sum(scenario.current.values()),
         "to_move": -sum(a for a in scenario.imbalance.values() if a < 0),
+        "to_collect": sum(scenario.collect.values()),
+        "depot": scenario.depot,
         "traffic": {t.value: m for t, m in SLOT_MULTIPLIER[scenario.slot].items()},
     }
 
@@ -56,7 +64,7 @@ def scenario_json(scenario: Scenario) -> dict[str, Any]:
 def _projection(value: Projection | None) -> dict[str, Any] | None:
     if value is None:
         return None
-    return {"km": value.km, "makespan_min": value.makespan_min, "missing": value.missing}
+    return dict(vars(value))
 
 
 def _unserved(scenario: Scenario, items: list[Unserved]) -> list[dict[str, Any]]:
@@ -66,6 +74,7 @@ def _unserved(scenario: Scenario, items: list[Unserved]) -> list[dict[str, Any]]
             "name": places[item.place].name if item.place in places else item.place,
             "amount": item.amount,
             "on_board": item.reason == "on_board",
+            "low_battery": item.low_battery,
             "reason": REASON_TEXT[item.reason],
         }
         for item in items
@@ -81,6 +90,9 @@ def _van(simulation: Simulation, van: SimVan) -> dict[str, Any]:
             "zone": item.stop.zone,
             "zone_name": places[item.stop.zone].name,
             "delta": item.stop.delta,
+            "collect": item.stop.collect,
+            "action": action_text(scenario, item.stop),
+            "is_depot": item.stop.zone == scenario.depot,
             "path": [places[node].name for node in item.nodes],
             "nodes": list(item.nodes),
             "minutes": item.minutes,
@@ -108,7 +120,7 @@ def _van(simulation: Simulation, van: SimVan) -> dict[str, Any]:
         "status": van.status,
         "where": where,
         "position": position,
-        "load": van.load,
+        "load": van.load + van.low,
         "capacity": van.capacity,
         "km": van.km,
         "finish_min": planned[-1].finish_min if planned else van.finish_min,
@@ -143,6 +155,7 @@ def simulation_json(simulation_id: str, simulation: Simulation) -> dict[str, Any
                 "name": simulation.city.places[zone].name,
                 "current": simulation.inventory.get(zone, 0),
                 "target": scenario.target.get(zone, 0),
+                "to_collect": simulation.remaining_collect.get(zone, 0),
             }
             for zone in zones
         ],
@@ -165,19 +178,24 @@ def simulation_json(simulation_id: str, simulation: Simulation) -> dict[str, Any
     }
 
 
-def _used_vans(plan: Plan) -> int:
-    return sum(bool(route.legs) for route in plan.routes)
+def totals_json(totals: PlanTotals) -> dict[str, Any]:
+    return dict(vars(totals))
 
 
 def algorithm_result_json(result: AlgorithmResult) -> dict[str, Any]:
     data = {k: v for k, v in vars(result).items() if k != "best_plan"}
     data["algorithm"] = ALGORITHMS[result.algorithm]
-    data["used_vans"] = _used_vans(result.best_plan)
+    data["best"] = totals_json(result.best)
+    data["events"] = dict(vars(result.events)) if result.events else None
     return data
 
 
 def fleet_result_json(result: FleetResult) -> dict[str, Any]:
-    return {k: v for k, v in vars(result).items() if k != "plan"}
+    return {
+        "van_count": result.van_count,
+        "used_vans": result.used_vans,
+        **totals_json(result.totals),
+    }
 
 
 def day_report_json(report: SlotReport) -> dict[str, Any]:

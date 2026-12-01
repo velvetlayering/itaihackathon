@@ -1,7 +1,8 @@
 // Benchmark, fleet size and full-day views.
 
 import { get, post } from "./api.js";
-import { chooseScenario, setScenarios } from "./live.js";
+import { chooseScenario } from "./live.js";
+import { loadScenarios, ScenarioPicker } from "./scenarios.js";
 import { barChart, el, formData, listNames, number, renderTable, runTask } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,17 +18,6 @@ function tableBox(spec) {
   const box = el("div");
   renderTable(box, spec);
   return box;
-}
-
-export function fillScenarioSelects(scenarios) {
-  for (const id of ["benchmark-scenario", "fleet-scenario"]) {
-    const select = $(id);
-    const keep = select.value;
-    select.replaceChildren(
-      ...scenarios.map((s) => el("option", { value: s.id, text: s.name })),
-    );
-    if (scenarios.some((s) => s.id === keep)) select.value = keep;
-  }
 }
 
 function onSubmit(formId, resultsId, numeric, path, running, showResults, prepare) {
@@ -47,10 +37,15 @@ function onSubmit(formId, resultsId, numeric, path, running, showResults, prepar
 }
 
 export function initExperiments(openLive) {
+  new ScenarioPicker("benchmark");
+  // This case has no vans to copy, so it cannot get a larger fleet.
+  new ScenarioPicker("fleet", { accepts: (item) => item.id !== "edge_no_fleet" });
+  $("saved-level").addEventListener("change", showSavedLevel);
+
   onSubmit("benchmark-form", "benchmark-results", ["runs"], "api/benchmark",
-    "Running all algorithms, up to about 40 seconds", showBenchmark);
+    "Running all algorithms. Hard cases with 5 runs can take several minutes", showBenchmark);
   onSubmit("fleet-form", "fleet-results", [], "api/fleet",
-    "Planning for 2 to 5 vans, up to about 40 seconds", showFleet);
+    "Planning for 2 to 5 vans. Hard cases can take several minutes", showFleet);
   onSubmit("day-form", "day-results", ["scooters", "vans", "seed"], "api/day",
     "Simulating four time slots, about 10 seconds",
     (data, body) => showDay(data, body, openLive), loadDayScenarios);
@@ -58,105 +53,225 @@ export function initExperiments(openLive) {
 
 // ---------------------------------------------------------------------------
 
-function showBenchmark({ scenario, results }) {
-  const km = (r) => Number(number(r.best_km));
-  const winner = lowest(results, km, (r) => r.algorithm);
-  const missing = results.filter((r) => r.best_missing > 0);
-  const note = missing.length
-    ? ` Incomplete plans: ${listNames(missing.map((r) => r.algorithm))}. Their distance is ` +
-      "not directly comparable."
-    : " All best plans are complete.";
-  $("benchmark-results").replaceChildren(
+function showBenchmark({ scenario, baselines, results }) {
+  const { shared } = scenario;
+  const value = (r) => Number(number(shared ? r.best.score : r.best.km));
+  const winner = lowest(results, value, (r) => r.algorithm);
+  const goal = shared ? "Lowest official score" : "Shortest distance";
+  const missing = results.filter((r) => r.best.missing > 0);
+  let note = "";
+  if (!shared) {
+    note = missing.length
+      ? ` Incomplete plans: ${listNames(missing.map((r) => r.algorithm))}. Their distance is ` +
+        "not directly comparable."
+      : " All best plans are complete.";
+  }
+
+  const columns = [{ label: "Method" }, { label: "Runs", number: true }];
+  if (shared) {
+    columns.push(
+      { label: "Official score, best", number: true },
+      { label: "Official score, mean ± std", number: true },
+    );
+  } else {
+    columns.push({ label: "Distance, mean ± std (km)", number: true });
+  }
+  columns.push({ label: "Missing, best run", number: true });
+  if (scenario.to_collect) columns.push({ label: "Not collected, best run", number: true });
+  columns.push(
+    { label: "Distance, best run (km)", number: true },
+    { label: "Longest van time, best run (min)", number: true },
+    { label: "Runtime, mean (s)", number: true },
+  );
+  const rows = [
+    ...baselines.map((b) => [
+      b.name, 1, number(b.score), "Not applicable", b.missing,
+      ...(scenario.to_collect ? [b.uncollected] : []),
+      number(b.km), number(b.makespan_min), number(b.runtime_s, 2),
+    ]),
+    ...results.map((r) => [
+      r.algorithm,
+      r.runs,
+      ...(shared
+        ? [number(r.best.score), `${number(r.mean_score)} ± ${number(r.std_score)}`]
+        : [`${number(r.mean_km)} ± ${number(r.std_km)}`]),
+      r.best.missing,
+      ...(scenario.to_collect ? [r.best.uncollected] : []),
+      number(r.best.km),
+      number(r.best.makespan_min),
+      number(r.mean_runtime_s, 2),
+    ]),
+  ];
+
+  const bars = results.map((r) => ({
+    label: r.algorithm,
+    value: shared ? r.best.score : r.best.km,
+    text: number(shared ? r.best.score : r.best.km),
+  }));
+  const reference = baselines.find((b) => b.name.startsWith("Greedy"));
+  if (reference) {
+    bars.unshift({
+      label: reference.name, value: reference.score, text: number(reference.score),
+      pattern: true,
+    });
+  }
+  const omitted = shared
+    ? ' The chart leaves out "Do nothing", because its score would hide the other bars. ' +
+      "The table includes it."
+    : "";
+  const metric = shared ? "Official score" : "Total distance in km";
+  const summary = `${goal} of our three algorithms: ${winner}.${note}`;
+  const timeWinner = lowest(
+    results, (r) => Number(number(r.best.makespan_min)), (r) => r.algorithm,
+  );
+
+  const parts = [
     el("h3", { text: scenario.name }),
     tableBox({
-      caption: "Plans without road events",
-      columns: [
-        { label: "Algorithm" },
-        { label: "Runs", number: true },
-        { label: "Missing, best", number: true },
-        { label: "Distance, best (km)", number: true },
-        { label: "Longest van time, best (min)", number: true },
-        { label: "Distance, mean ± std (km)", number: true },
-        { label: "Missing, mean", number: true },
-        { label: "Runtime, mean (s)", number: true },
-      ],
-      rows: results.map((r) => [
-        r.algorithm,
-        r.runs,
-        r.best_missing,
-        number(r.best_km),
-        number(r.best_makespan_min),
-        `${number(r.mean_km)} ± ${number(r.std_km)}`,
-        number(r.mean_missing),
-        number(r.mean_runtime_s, 2),
-      ]),
+      caption: shared
+        ? "Official results. A lower score is better"
+        : "Plans without road events",
+      columns,
+      rows,
     }),
     el(
       "div",
       { class: "charts" },
       barChart({
-        caption: `Total distance of the best plan, in km. Shortest: ${winner}.${note}`,
-        name: `Bar chart of total distance by algorithm. Shortest: ${winner}.`,
-        bars: results.map((r) => ({
-          label: r.algorithm,
-          value: r.best_km,
-          text: number(r.best_km),
-        })),
+        caption: `${metric} of the best plan; lower is better. ${summary}${omitted}`,
+        name: `Bar chart: ${metric.toLowerCase()} by method. ${summary}${omitted}`,
+        bars,
       }),
       barChart({
         caption: "Longest van time of the best plan, in minutes.",
-        name:
-          "Bar chart of the longest van time by algorithm. Shortest: " +
-          `${lowest(results, (r) => Number(number(r.best_makespan_min)), (r) => r.algorithm)}.`,
+        name: `Bar chart: longest van time by algorithm. Shortest: ${timeWinner}.`,
         bars: results.map((r) => ({
           label: r.algorithm,
-          value: r.best_makespan_min,
-          text: number(r.best_makespan_min),
+          value: r.best.makespan_min,
+          text: number(r.best.makespan_min),
         })),
       }),
     ),
-    tableBox({
-      caption: "Simulation of each best plan with the scripted road events",
-      columns: [
-        { label: "Algorithm" },
-        { label: "Missing", number: true },
-        { label: "Distance (km)", number: true },
-        { label: "Longest van time (min)", number: true },
-        { label: "On time" },
-        { label: "Full replans", number: true },
-        { label: "Accepted", number: true },
-        { label: "Slowest replan (s)", number: true },
-      ],
-      rows: results.map((r) => [
-        r.algorithm,
-        r.events_missing,
-        number(r.events_km),
-        number(r.events_makespan_min),
-        r.events_on_time ? "Yes" : "No",
-        r.replans,
-        r.accepted_replans,
-        number(r.max_replan_s, 2),
-      ]),
-    }),
+  ];
+  if (results.every((r) => r.events)) {
+    parts.push(
+      tableBox({
+        caption: "Simulation of each best plan with the scripted road events",
+        columns: [
+          { label: "Method" },
+          { label: "Missing", number: true },
+          { label: "Distance (km)", number: true },
+          { label: "Longest van time (min)", number: true },
+          { label: "On time" },
+          { label: "Full replans", number: true },
+          { label: "Accepted", number: true },
+          { label: "Slowest replan (s)", number: true },
+        ],
+        rows: results.map((r) => [
+          r.algorithm,
+          r.events.missing,
+          number(r.events.km),
+          number(r.events.makespan_min),
+          r.events.on_time ? "Yes" : "No",
+          r.events.replans,
+          r.events.accepted_replans,
+          number(r.events.max_replan_s, 2),
+        ]),
+      }),
+    );
+  }
+  $("benchmark-results").replaceChildren(...parts);
+  return `Benchmark finished. ${summary}`;
+}
+
+// ---------------------------------------------------------------------------
+
+let saved = null;
+
+/** Results of `python -m rebalancer suite`. A new run takes too long for a page. */
+export async function loadSavedResults() {
+  try {
+    ({ summary: saved } = await get("api/benchmark/summary"));
+  } catch (error) {
+    console.error(error);
+    $("saved-note").textContent = `The saved results did not load. ${error.message}`;
+    return;
+  }
+  if (!saved) {
+    $("saved-note").textContent =
+      'There are no saved results yet. Run "python -m rebalancer suite", then reload the page.';
+    return;
+  }
+  $("saved-note").textContent =
+    `${saved.cases} cases, one run per method with seed ${saved.seed}. Computed earlier with ` +
+    `${saved.workers} parallel processes, so these runtimes are longer than in a single run. ` +
+    '"Best or tied" counts the cases where a method has the lowest score of all five methods.';
+  const levels = [...new Set(saved.groups.map((group) => group.level))];
+  $("saved-level").replaceChildren(
+    ...levels.map((level) =>
+      el("option", { value: level, text: level === "all" ? "All levels" : capital(level) }),
+    ),
   );
-  return `Benchmark finished. Shortest distance: ${winner}.${note}`;
+  $("saved-level-field").hidden = false;
+  showSavedLevel();
+}
+
+function showSavedLevel() {
+  const level = $("saved-level").value;
+  const groups = saved.groups.filter((group) => group.level === level);
+  const name = level === "all" ? "All levels" : capital(level);
+  renderTable($("saved-table"), {
+    caption:
+      `${name}, ${groups[0].cases} cases: mean values per case. Unavoidable missing ` +
+      `scooters (lower bound): ${number(groups[0].mean_unavoidable_unmet, 2)}`,
+    columns: [
+      { label: "Method" },
+      { label: "Official score", number: true },
+      { label: "Missing", number: true },
+      { label: "Not collected", number: true },
+      { label: "Distance (km)", number: true },
+      { label: "Longest van time (min)", number: true },
+      { label: "Runtime (s)", number: true },
+      { label: "Best or tied (cases)", number: true },
+    ],
+    rows: groups.map((group) => [
+      group.name,
+      number(group.mean_score),
+      number(group.mean_unmet, 2),
+      number(group.mean_uncollected, 2),
+      number(group.mean_km),
+      number(group.mean_max_van_minutes),
+      number(group.mean_runtime_s, 2),
+      group.best_or_tied,
+    ]),
+  });
 }
 
 // ---------------------------------------------------------------------------
 
 function showFleet({ scenario, results }) {
-  const complete = results.find((r) => r.missing === 0);
+  const complete = results.find((r) => r.missing === 0 && r.uncollected === 0);
   const summary = complete
     ? `${complete.van_count} vans are the smallest fleet with a complete on-time plan.`
-    : "No complete on-time plan was found for 2 to 5 vans.";
+    : "No complete on-time plan was found for 2 to 5 vans. Some cases do not have enough scooters.";
   const label = (r) => `${r.van_count} vans`;
+  const chart = (title, read, unit = "", digits = 1) =>
+    barChart({
+      caption: title,
+      name:
+        `Bar chart by fleet size. ${title} ` +
+        `${results.map((r) => `${label(r)}: ${number(read(r), digits)}${unit}`).join(", ")}.`,
+      bars: results.map((r) => ({
+        label: label(r), value: read(r), text: number(read(r), digits),
+      })),
+    });
   $("fleet-results").replaceChildren(
     el("h3", { text: scenario.name }),
     el("p", {
       class: "summary",
       text:
-        `${summary} Distances are comparable only between fleets with the same number of ` +
-        "missing scooters.",
+        `${scenario.shared ? "What-if fleets, not official scores. " : ""}${summary} ` +
+        "Distances are comparable only between plans that leave the same work undone.",
     }),
     tableBox({
       caption: "Best plan for each fleet size",
@@ -164,37 +279,25 @@ function showFleet({ scenario, results }) {
         { label: "Vans available" },
         { label: "Vans used", number: true },
         { label: "Missing scooters", number: true },
+        ...(scenario.to_collect ? [{ label: "Not collected", number: true }] : []),
         { label: "Distance (km)", number: true },
         { label: "Longest van time (min)", number: true },
       ],
       rows: results.map((r) => [
-        r.van_count, r.used_vans, r.missing, number(r.km), number(r.makespan_min),
+        r.van_count,
+        r.used_vans,
+        r.missing,
+        ...(scenario.to_collect ? [r.uncollected] : []),
+        number(r.km),
+        number(r.makespan_min),
       ]),
     }),
     el(
       "div",
       { class: "charts" },
-      barChart({
-        caption: "Missing scooters. Zero means that all deficits are covered.",
-        name: `Bar chart of missing scooters by fleet size. ${summary}`,
-        bars: results.map((r) => ({ label: label(r), value: r.missing, text: `${r.missing}` })),
-      }),
-      barChart({
-        caption: "Total distance, in km.",
-        name:
-          "Bar chart of total distance by fleet size. Values: " +
-          `${results.map((r) => `${label(r)} ${number(r.km)} km`).join(", ")}.`,
-        bars: results.map((r) => ({ label: label(r), value: r.km, text: number(r.km) })),
-      }),
-      barChart({
-        caption: "Longest van time, in minutes.",
-        name:
-          "Bar chart of the longest van time by fleet size. Values: " +
-          `${results.map((r) => `${label(r)} ${number(r.makespan_min)} min`).join(", ")}.`,
-        bars: results.map((r) => ({
-          label: label(r), value: r.makespan_min, text: number(r.makespan_min),
-        })),
-      }),
+      chart("Missing scooters. Zero means that all deficits are covered.", (r) => r.missing, "", 0),
+      chart("Total distance, in km.", (r) => r.km, " km"),
+      chart("Longest van time, in minutes.", (r) => r.makespan_min, " min"),
     ),
   );
   return `Fleet comparison finished. ${summary}`;
@@ -205,9 +308,7 @@ function showFleet({ scenario, results }) {
 /** The slots of this day are new scenarios. Load them before showing buttons. */
 async function loadDayScenarios(data) {
   try {
-    const scenarios = await get("api/scenarios");
-    setScenarios(scenarios);
-    fillScenarioSelects(scenarios);
+    await loadScenarios();
     return { ...data, canOpen: true };
   } catch (error) {
     console.error(error);

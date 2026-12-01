@@ -1,11 +1,11 @@
 // Start of the page and switching between the four views.
 
-import { get } from "./api.js";
-import { fillScenarioSelects, initExperiments } from "./experiments.js";
-import { initLive, pauseLive, setScenarios } from "./live.js";
+import { initExperiments, loadSavedResults } from "./experiments.js";
+import { initLive, pauseLive } from "./live.js";
+import { loadScenarios } from "./scenarios.js";
 import { clearAlert, showAlert } from "./ui.js";
 
-const SITE = "Scooter Rebalancing Miami";
+const SITE = "Scooter Rebalancing";
 const VIEWS = ["live", "benchmark", "fleet", "day"];
 let current = "live";
 
@@ -44,9 +44,8 @@ initExperiments(() => {
 readHash(false);
 
 try {
-  const scenarios = await get("api/scenarios");
-  setScenarios(scenarios);
-  fillScenarioSelects(scenarios);
+  await loadScenarios();
 } catch (error) {
   showAlert(`${error.message} Then reload the page.`);
 }
+loadSavedResults();

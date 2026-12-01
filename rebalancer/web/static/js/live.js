@@ -3,10 +3,11 @@
 import { get, post } from "./api.js";
 import { CityMap } from "./map.js";
 import { vanStyle } from "./palette.js";
+import { ScenarioPicker } from "./scenarios.js";
 import { drawTimeline } from "./timeline.js";
 import {
   announce, announceAuto, clearAlert, clearAutoAnnouncements, el, formData, number,
-  reducedMotion, renderTable, runTask, showAlert, signed, svg, watchScrollRegion,
+  reducedMotion, renderTable, runTask, showAlert, svg, watchScrollRegion,
 } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
@@ -19,7 +20,11 @@ const MAJOR = new Set(["closure", "reopening", "accident", "cleared", "uturn", "
 
 let state = null;
 let map = null;
-let scenarios = [];
+let picker = null;
+let wantedVans = null;
+let officialScore = null; // belongs to the first plan, later answers do not have it
+let lastPlanVersion = "";
+let visibleRoads = new Set(); // links on a benchmark map: planned, closed or in use
 let playing = false;
 let timer = 0;
 let shownEvents = 0;
@@ -34,37 +39,40 @@ let queue = Promise.resolve();
 // Setup
 // ---------------------------------------------------------------------------
 
-/** Fill the scenario list. The current choice and the van count stay the same. */
-export function setScenarios(list) {
-  const isFirst = !scenarios.length;
-  scenarios = list;
-  const select = $("plan-scenario");
-  const keep = select.value;
-  const vans = $("plan-vans").value;
-  select.replaceChildren(...list.map((s) => el("option", { value: s.id, text: s.name })));
-  const kept = list.some((s) => s.id === keep);
-  if (kept) select.value = keep;
-  showScenario();
-  if (kept && !isFirst) $("plan-vans").value = vans;
-}
-
+/** Open a scenario, for example a slot of the simulated day. */
 export function chooseScenario(id, vans) {
-  $("plan-scenario").value = id;
-  showScenario();
-  if (vans) $("plan-vans").value = String(vans);
+  wantedVans = vans;
+  picker.choose(id);
 }
 
-function showScenario() {
-  const scenario = scenarios.find((s) => s.id === $("plan-scenario").value);
-  if (!scenario) return;
-  $("plan-vans").value = String(scenario.van_count);
-  $("scenario-summary").textContent =
-    `${scenario.description} ${scenario.to_move} scooters are missing in deficit zones. ` +
-    `Vans work from ${scenario.start_clock} to ${scenario.deadline_clock}.`;
+/** A benchmark case has its own fleet and no automatic road events. */
+function updateFormFields() {
+  $("plan-vans-field").hidden = picker.isBenchmark;
+  $("plan-events-field").hidden = picker.isBenchmark;
+}
+
+/** Show the details of the chosen scenario. Returns a text to announce. */
+function showScenario(scenario) {
+  let text = `${scenario.description} ${scenario.to_move} scooters are missing in deficit zones. `;
+  if (scenario.shared) {
+    text += `This case has its own fleet of ${scenario.van_count} vans. `;
+  } else {
+    text += `Vans work from ${scenario.start_clock} to ${scenario.deadline_clock}. `;
+    $("plan-vans").value = String(wantedVans ?? scenario.van_count);
+  }
+  wantedVans = null;
+  $("scenario-summary").textContent = text.trim();
+  return scenario.shared
+    ? `${scenario.van_count} vans, fixed fleet. Automatic road events are not available. ` +
+        "You can still close roads by hand after you build the plan."
+    : `${scenario.van_count} vans suggested. You can change the number of vans.`;
 }
 
 export function initLive() {
-  $("plan-scenario").addEventListener("change", showScenario);
+  picker = new ScenarioPicker("plan", {
+    onChange: updateFormFields,
+    onDetails: showScenario,
+  });
   $("plan-form").addEventListener("submit", (event) => {
     event.preventDefault();
     if (validateSeed()) buildPlan();
@@ -75,7 +83,13 @@ export function initLive() {
   $("play").addEventListener("click", () => setPlaying(!playing));
   $("step").addEventListener("click", step);
   $("reset").addEventListener("click", reset);
-  $("road").addEventListener("change", showSelectedRoad);
+  $("road").addEventListener("change", () => {
+    showSelectedRoad();
+  });
+  // The options wait while the list has focus, so they cannot jump under the user.
+  $("road").addEventListener("blur", () => {
+    if (state && map.isComplete) updateVisibleRoads();
+  });
   $("road-button").addEventListener("click", () => toggleRoad($("road").value));
   reducedMotion.addEventListener("change", () => {
     if (state) drawVans();
@@ -115,25 +129,43 @@ async function buildPlan() {
     done: ({ plan, city }) => {
       setPlaying(false);
       startSession();
+      officialScore = plan.official_score;
+      lastPlanVersion = "";
+      visibleRoads = new Set();
       map = new CityMap($("map"), city, (roadId) => {
         $("road").value = roadId;
         showSelectedRoad();
         toggleRoad(roadId);
       });
-      fillRoads(city);
+      $("map-title").textContent = plan.scenario.shared
+        ? `Map of benchmark case ${plan.scenario.id} with depot, stations and van routes`
+        : "Map of Miami with zones, roads and van routes";
+      $("depot-legend").hidden = !plan.scenario.depot;
+      $("m-score-box").hidden = officialScore === null;
+      $("score-help").hidden = officialScore === null;
+      if (officialScore !== null) $("m-score").textContent = number(officialScore);
+      $("m-uncollected-box").hidden = !plan.scenario.to_collect;
+      fillRoads(map.isComplete ? [] : city.roads);
       drawVanLegend(plan);
       $("plan-name").textContent =
         `Current plan: ${plan.scenario.name}, ${plan.algorithm}, ${plan.vans.length} vans`;
       $("live-empty").hidden = true;
       $("live-results").hidden = false;
       show(plan, true);
-      const { km, makespan_min: minutes, missing } = plan.projection;
+      const { km, makespan_min: minutes } = plan.projection;
+      const score = officialScore === null ? "" : `Official score ${number(officialScore)}. `;
       return (
         `${plan.algorithm} plan ready: ${number(km)} kilometres, longest van time ` +
-        `${number(minutes)} minutes, ${missing} scooters missing. Playback is paused.`
+        `${number(minutes)} minutes, ${leftText(plan)}. ${score}Playback is paused.`
       );
     },
   });
+}
+
+/** "0 scooters missing", plus "3 not collected" when the case needs collection. */
+function leftText({ scenario, projection }) {
+  const collect = scenario.to_collect ? `, ${projection.uncollected} not collected` : "";
+  return `${projection.missing} scooters missing${collect}`;
 }
 
 function startSession() {
@@ -271,13 +303,53 @@ async function reset() {
 // Road events
 // ---------------------------------------------------------------------------
 
-function fillRoads(city) {
-  const sorted = [...city.roads].sort((a, b) => a.label.localeCompare(b.label));
+function fillRoads(roads) {
+  const sorted = [...roads].sort((a, b) => a.label.localeCompare(b.label));
   const old = $("road").value;
   $("road").replaceChildren(
     ...sorted.map((road) => el("option", { value: road.id, text: road.label })),
   );
   if (sorted.some((road) => road.id === old)) $("road").value = old;
+}
+
+/**
+ * Benchmark maps only. The map and the road list always offer the same links:
+ * planned when the current plan was made, in use, closed or selected. They
+ * change with a new plan, not each time a van finishes a link.
+ */
+function updateVisibleRoads() {
+  const version = [session, state.closed.join(), ...state.events
+    .filter((event) => ["detour", "replan"].includes(event.kind))
+    .map((event) => event.clock + event.message)].join("|");
+  if (version !== lastPlanVersion) {
+    lastPlanVersion = version;
+    visibleRoads = new Set(state.closed);
+    for (const van of state.vans) {
+      for (const roadId of van.remaining_roads) visibleRoads.add(roadId);
+      if (van.position.road_id) visibleRoads.add(van.position.road_id);
+    }
+  }
+  const select = $("road");
+  if (document.activeElement === select) return; // updated on blur
+
+  const shown = new Set(visibleRoads);
+  if (select.value) shown.add(select.value);
+  for (const option of [...select.options]) {
+    if (!shown.has(option.value)) option.remove();
+  }
+  const present = new Set([...select.options].map((option) => option.value));
+  for (const roadId of shown) {
+    if (present.has(roadId)) continue;
+    const { label } = map.roads.get(roadId);
+    const next = [...select.options].find(
+      (option) => map.roads.get(option.value).label.localeCompare(label) > 0,
+    );
+    select.insertBefore(el("option", { value: roadId, text: label }), next ?? null);
+  }
+  if (!select.value && select.options.length) select.selectedIndex = 0;
+  map.setVisibleRoads(shown);
+  updateRoadOptions();
+  showSelectedRoad();
 }
 
 function roadStatus(roadId) {
@@ -288,6 +360,15 @@ function roadStatus(roadId) {
 function showSelectedRoad() {
   if (!state) return;
   const roadId = $("road").value;
+  if (!roadId) {
+    $("road-button").setAttribute("aria-disabled", "true");
+    $("road-button").textContent = "Close road";
+    $("road-state").textContent =
+      "There are no roads to close, because the vans have no trips in this plan.";
+    map.highlight(null);
+    return;
+  }
+  $("road-button").removeAttribute("aria-disabled");
   const status = roadStatus(roadId);
   $("road-button").textContent = status === "closed" ? "Reopen road" : "Close road";
   $("road-state").textContent = {
@@ -301,13 +382,16 @@ function showSelectedRoad() {
 function updateRoadOptions() {
   for (const option of $("road").options) {
     const status = roadStatus(option.value);
-    const text = map.roads.get(option.value).label + (status === "open" ? "" : ` (${status})`);
+    const notes = status === "open" ? [] : [status];
+    if (map.isComplete && !visibleRoads.has(option.value)) notes.push("not in current plan");
+    const text =
+      map.roads.get(option.value).label + (notes.length ? ` (${notes.join(", ")})` : "");
     if (option.textContent !== text) option.textContent = text;
   }
 }
 
 async function toggleRoad(roadId) {
-  if (!state) return;
+  if (!state || !roadId) return;
   clearErrors();
   if (state.finished) {
     say("The work is finished, so road events have no effect. Reset to try again.");
@@ -351,7 +435,7 @@ function comparisonText({ comparison }) {
   const { before, final } = comparison;
   return (
     `Total distance changes from ${number(before.km)} to ${number(final.km)} kilometres. ` +
-    `${final.missing} scooters missing.`
+    `${leftText({ scenario: state.scenario, projection: final })}.`
   );
 }
 
@@ -414,7 +498,9 @@ function drawDetails() {
   $("m-km").textContent = number(projection.km);
   $("m-time").textContent = number(projection.makespan_min);
   $("m-missing").textContent = projection.missing;
+  $("m-uncollected").textContent = projection.uncollected;
   map.updateState(state);
+  if (map.isComplete) updateVisibleRoads();
   updateRoadOptions();
   showSelectedRoad();
   drawTimeline($("timeline"), $("timeline-caption"), state);
@@ -502,6 +588,7 @@ function drawComparison() {
       row("Distance (km)", "km", 1, " km"),
       row("Longest van time (min)", "makespan_min", 1, " min"),
       row("Missing scooters", "missing", 0, ""),
+      ...(state.scenario.to_collect ? [row("Not collected", "uncollected", 0, "")] : []),
     ],
   });
 }
@@ -519,23 +606,26 @@ function drawAllocation() {
     ],
     rows: state.vans.map((van, index) => {
       const next = van.stops.find((stop) => !stop.done);
-      const zones = [...new Set(van.stops.map((stop) => stop.zone_name))];
+      const zones = [
+        ...new Set(van.stops.filter((stop) => !stop.is_depot).map((stop) => stop.zone_name)),
+      ];
       const status = van.status === "done" && !van.stops.length ? "no work" : van.status;
       return [
         vanTag(index),
         zones.join(", ") || "No work",
         `${van.where} (${status})`,
-        next ? `${next.zone_name}, ${signed(next.delta)}` : "None",
+        next ? `${next.zone_name}: ${next.action}` : "None",
         `${van.load} of ${van.capacity}`,
         number(van.km),
       ];
     }),
+    empty: "This scenario has no vans.",
   });
 }
 
 function drawUnserved() {
   renderTable($("unserved"), {
-    caption: "Scooters that the current plan cannot move",
+    caption: "Scooters that the current plan leaves in place",
     columns: [
       { label: "Zone or van" },
       { label: "Scooters", number: true },
@@ -544,6 +634,7 @@ function drawUnserved() {
     ],
     rows: state.unserved.map((item) => {
       let type = item.amount > 0 ? "Surplus" : "Deficit";
+      if (item.low_battery) type = "Low battery, not collected";
       if (item.on_board) type = "On board";
       return [item.name, Math.abs(item.amount), type, item.reason];
     }),
@@ -577,7 +668,7 @@ function drawRoutes() {
         cells: [
           position + 1,
           stop.zone_name,
-          `${stop.delta > 0 ? "Pick up" : "Drop off"} ${Math.abs(stop.delta)}`,
+          stop.action,
           stop.path.join(", "),
           number(stop.minutes),
           number(stop.km),
@@ -595,6 +686,7 @@ function drawRoutes() {
 }
 
 function drawZones() {
+  const withCollection = state.scenario.to_collect > 0;
   renderTable($("zones"), {
     caption: "Scooters in each zone now",
     columns: [
@@ -602,13 +694,15 @@ function drawZones() {
       { label: "Now", number: true },
       { label: "Target", number: true },
       { label: "Balance" },
+      ...(withCollection ? [{ label: "Low battery to collect", number: true }] : []),
     ],
     rows: state.zones.map((zone) => {
       const difference = zone.current - zone.target;
       let balance = "Balanced";
       if (difference > 0) balance = `Surplus ${difference}`;
       if (difference < 0) balance = `Deficit ${-difference}`;
-      return [zone.name, zone.current, zone.target, balance];
+      const row = [zone.name, zone.current, zone.target, balance];
+      return withCollection ? [...row, zone.to_collect] : row;
     }),
   });
 }

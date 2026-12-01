@@ -13,6 +13,13 @@ const ROW = 62;
 const BAR = 42;
 
 export function drawTimeline(root, caption, state) {
+  if (!state.vans.length) {
+    for (const node of [...root.children]) node.remove();
+    root.append(svg("title", { id: "timeline-name", text: "No van loads: there are no vans" }));
+    root.setAttribute("viewBox", `0 0 ${WIDTH} 10`);
+    caption.textContent = "This scenario has no vans, so there are no loads to show.";
+    return;
+  }
   const horizon = state.scenario.horizon_min;
   const longest = Math.max(state.projection.makespan_min, state.now_min, 1);
   // A far deadline would squeeze the routes, so it can be off the scale.

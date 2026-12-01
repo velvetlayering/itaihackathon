@@ -302,10 +302,16 @@ export async function runTask(form, results, { running, task, done }) {
   }
 }
 
-/** Read a form as JSON. Checkboxes become booleans, listed fields numbers. */
+/**
+ * Read a form as JSON. Checkboxes become booleans, listed fields numbers.
+ * Hidden fields are left out, so the server uses its defaults.
+ */
 export function formData(form, numeric = []) {
-  const data = Object.fromEntries(new FormData(form));
-  for (const box of form.querySelectorAll("input[type=checkbox]")) data[box.name] = box.checked;
-  for (const name of numeric) data[name] = Number(data[name]);
+  const data = {};
+  for (const field of form.elements) {
+    if (!field.name || field.closest("[hidden]")) continue;
+    if (field.type === "checkbox") data[field.name] = field.checked;
+    else data[field.name] = numeric.includes(field.name) ? Number(field.value) : field.value;
+  }
   return data;
 }

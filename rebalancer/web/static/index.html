@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Scooter Rebalancing Miami</title>
+  <title>Scooter Rebalancing</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/main.js"></script>
@@ -12,7 +12,7 @@
   <a class="skip-link" href="#main">Skip to main content</a>
 
   <header class="site-header">
-    <h1>Scooter Rebalancing Miami</h1>
+    <h1>Scooter Rebalancing</h1>
     <nav aria-label="Views">
       <ul>
         <li><a href="#live" data-view="live" aria-current="page">Live simulation</a></li>
@@ -33,9 +33,14 @@
       <h2 id="live-title" tabindex="-1">Live simulation</h2>
 
       <form id="plan-form" class="toolbar" novalidate>
+        <div class="field">
+          <label for="plan-group">Scenario group</label>
+          <select id="plan-group"></select>
+        </div>
         <div class="field field-wide">
           <label for="plan-scenario">Scenario</label>
           <select id="plan-scenario" name="scenario_id"></select>
+          <span id="plan-scenario-error" class="error" hidden></span>
         </div>
         <div class="field">
           <label for="plan-algorithm">Algorithm</label>
@@ -45,7 +50,7 @@
             <option value="greedy">Greedy</option>
           </select>
         </div>
-        <div class="field">
+        <div class="field" id="plan-vans-field">
           <label for="plan-vans">Vans</label>
           <select id="plan-vans" name="vans">
             <option>2</option><option>3</option><option>4</option><option>5</option>
@@ -58,10 +63,10 @@
           <span id="plan-seed-help" class="help">Same seed, same result</span>
           <span id="plan-seed-error" class="error" hidden></span>
         </div>
-        <fieldset class="checks">
+        <fieldset class="checks" id="plan-events-field">
           <legend>Road events</legend>
           <label><input type="checkbox" name="random_accidents"> Random accidents</label>
-          <label><input type="checkbox" name="scripted_events"> Benchmark closures</label>
+          <label><input type="checkbox" name="scripted_events"> Scripted closures</label>
         </fieldset>
         <button class="primary" type="submit">Build plan</button>
         <div class="run-state" data-run-state></div>
@@ -77,7 +82,7 @@
           <div class="map-panel">
             <div class="map-scroll" data-scroll-region data-label="City map">
               <svg id="map" role="img" aria-labelledby="map-title" aria-describedby="map-help">
-                <title id="map-title">Map of Miami with zones, roads and van routes</title>
+                <title id="map-title">Map</title>
               </svg>
             </div>
             <p id="map-help" class="help">Click a road to close or reopen it, or use the road
@@ -87,6 +92,7 @@
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-surplus" cx="12" cy="12" r="11"/><text class="zone-text on-dark" x="12" y="12">+4</text></svg> Surplus, pick up</li>
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="zone-deficit" x="2" y="2" width="20" height="20"/><text class="zone-text" x="12" y="12">−4</text></svg> Deficit, drop off</li>
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-balanced" cx="12" cy="12" r="8"/><text class="zone-text" x="12" y="12">0</text></svg> Balanced</li>
+              <li id="depot-legend" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="depot" d="M12 2L22 12L12 22L2 12Z"/></svg> Depot</li>
               <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-closed" d="M1 12H35"/><path class="closed-x" d="M12 6l12 12M24 6L12 18"/></svg> Closed road</li>
               <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-highlight-edge" d="M12 12H24"/><path class="road-highlight" d="M12 12H24"/></svg> Selected road</li>
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="jam-sign" d="M12 2L23 21H1Z"/><text class="jam-text" x="12" y="15">!</text></svg> Slow traffic, with the word Accident at its cause</li>
@@ -119,7 +125,11 @@
               <div><dt>Total distance</dt><dd><span id="m-km"></span> km</dd></div>
               <div><dt>Longest van time</dt><dd><span id="m-time"></span> min</dd></div>
               <div><dt>Missing after plan</dt><dd><span id="m-missing"></span></dd></div>
+              <div id="m-uncollected-box" hidden><dt>Not collected after plan</dt><dd><span id="m-uncollected"></span></dd></div>
+              <div id="m-score-box" hidden><dt>Official score, first plan (lower is better)</dt><dd><span id="m-score"></span></dd></div>
             </dl>
+            <p id="score-help" class="help" hidden>Closures are our extension to the benchmark.
+              They have no official score, so the score stays the same after a replan.</p>
 
             <section class="road-control" aria-labelledby="road-title">
               <h3 id="road-title">Road events</h3>
@@ -197,9 +207,14 @@
     <!-- Algorithm benchmark -->
     <section id="view-benchmark" aria-labelledby="benchmark-title" hidden>
       <h2 id="benchmark-title" tabindex="-1">Algorithm benchmark</h2>
-      <p class="summary">Greedy, Simulated Annealing and Tabu Search solve the same scenario. Then
-        each best plan is simulated with the scripted road closures.</p>
+      <p class="summary">Greedy, Simulated Annealing and Tabu Search solve the same scenario. For
+        cases of the shared benchmark, the scores come from its official evaluator. For the Miami
+        demo, each best plan is also simulated with the scripted road closures.</p>
       <form id="benchmark-form" class="toolbar">
+        <div class="field">
+          <label for="benchmark-group">Scenario group</label>
+          <select id="benchmark-group"></select>
+        </div>
         <div class="field field-wide">
           <label for="benchmark-scenario">Scenario</label>
           <select id="benchmark-scenario" name="scenario_id"></select>
@@ -214,14 +229,29 @@
         <div class="run-state" data-run-state></div>
       </form>
       <div id="benchmark-results" class="results"></div>
+
+      <section class="results" aria-labelledby="saved-title">
+        <h3 id="saved-title">Saved results of all benchmark cases</h3>
+        <p id="saved-note" class="summary">Loading saved results.</p>
+        <div id="saved-level-field" class="field field-wide" hidden>
+          <label for="saved-level">Level of the saved results</label>
+          <select id="saved-level"></select>
+        </div>
+        <div id="saved-table"></div>
+      </section>
     </section>
 
     <!-- Fleet size -->
     <section id="view-fleet" aria-labelledby="fleet-title" hidden>
       <h2 id="fleet-title" tabindex="-1">Fleet size</h2>
       <p class="summary">The same scenario with 2, 3, 4 and 5 vans. Each result is the best of
-        three runs without road events.</p>
+        three runs without road events. For benchmark cases these are what-if fleets: the results
+        are not official scores, because the real case has its own fleet.</p>
       <form id="fleet-form" class="toolbar">
+        <div class="field">
+          <label for="fleet-group">Scenario group</label>
+          <select id="fleet-group"></select>
+        </div>
         <div class="field field-wide">
           <label for="fleet-scenario">Scenario</label>
           <select id="fleet-scenario" name="scenario_id"></select>

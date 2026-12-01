@@ -127,7 +127,7 @@ main > section > *,
 label, legend { font-weight: 600; font-size: 0.95rem; }
 .help, figcaption { color: var(--ink-soft); font-size: 0.9rem; }
 .error { color: var(--danger); font-size: 0.9rem; font-weight: 600; }
-.summary { max-width: 75ch; }
+.summary { max-width: 75ch; min-height: 1.5em; }
 
 select, input[type="number"], button {
   min-height: 44px;
@@ -195,6 +195,8 @@ button[aria-disabled="true"]:hover {
   forced-color-adjust: none;
 }
 
+#map.plain { border: 1px solid var(--line); background: #fff; }
+
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -223,6 +225,7 @@ button[aria-disabled="true"]:hover {
   border-block: 2px solid var(--bay);
 }
 .metrics dt { color: var(--ink-soft); font-size: 0.9rem; }
+.metrics > div { display: flex; flex-direction: column; justify-content: space-between; }
 .metrics dd { margin: 0; }
 .metrics dd span {
   font: 700 1.75rem/1.2 var(--narrow);
@@ -337,6 +340,15 @@ tr.is-done td, tr.is-done th { background: var(--panel); }
 .zone-surplus { fill: #1f2937; stroke: #fff; stroke-width: 1.5; }
 .zone-deficit { fill: #fff; stroke: #1f2937; stroke-width: 3; }
 .zone-balanced { fill: #fff; stroke: #1f2937; stroke-width: 1.5; }
+.depot { fill: #5b2a86; stroke: #fff; stroke-width: 2; }
+.place-label {
+  fill: #1f2937;
+  stroke: #fff;
+  stroke-width: 4;
+  paint-order: stroke;
+  font: 600 14px var(--sans);
+  pointer-events: none;
+}
 .zone-text {
   fill: #1f2937;
   font: 700 14px var(--sans);
