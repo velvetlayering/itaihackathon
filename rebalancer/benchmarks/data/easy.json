@@ -1,0 +1,84 @@
+{
+  "format": "scooter-rebalancing/1",
+  "id": "easy",
+  "name": "Easy: quiet night",
+  "description": "10 zones, 150 scooters, 2 vans, free roads and a long time window.",
+  "city": "miami",
+  "slot": "night",
+  "start_min": 1500,
+  "deadline_min": 1860,
+  "service_min": 2.0,
+  "zones": [
+    {
+      "id": "bay_village",
+      "current": 15,
+      "target": 32
+    },
+    {
+      "id": "brickell_city",
+      "current": 15,
+      "target": 6
+    },
+    {
+      "id": "brickell_fin",
+      "current": 14,
+      "target": 6
+    },
+    {
+      "id": "convention",
+      "current": 19,
+      "target": 6
+    },
+    {
+      "id": "douglas",
+      "current": 15,
+      "target": 12
+    },
+    {
+      "id": "gov_center",
+      "current": 15,
+      "target": 12
+    },
+    {
+      "id": "grapeland",
+      "current": 21,
+      "target": 32
+    },
+    {
+      "id": "health",
+      "current": 11,
+      "target": 6
+    },
+    {
+      "id": "miracle_mile",
+      "current": 9,
+      "target": 6
+    },
+    {
+      "id": "the_roads",
+      "current": 16,
+      "target": 32
+    }
+  ],
+  "vans": [
+    {
+      "id": "V1",
+      "start": "gov_center",
+      "capacity": 10
+    },
+    {
+      "id": "V2",
+      "start": "lincoln",
+      "capacity": 10
+    }
+  ],
+  "closed_roads": [],
+  "events": [
+    {
+      "at_min": 10,
+      "road_id": "mid_beach--north_beach",
+      "action": "close",
+      "reason": "accident"
+    }
+  ]
+}

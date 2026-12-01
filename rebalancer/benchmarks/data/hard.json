@@ -1,0 +1,276 @@
+{
+  "format": "scooter-rebalancing/1",
+  "id": "hard",
+  "name": "Hard: evening rush after a match",
+  "description": "All 43 zones, 200 scooters, 5 vans, rush-hour traffic, a 2-hour window and a crowd at the ballpark that needs split visits.",
+  "city": "miami",
+  "slot": "evening",
+  "start_min": 1200,
+  "deadline_min": 1320,
+  "service_min": 2.0,
+  "zones": [
+    {
+      "id": "airport",
+      "current": 0,
+      "target": 4
+    },
+    {
+      "id": "allapattah",
+      "current": 0,
+      "target": 4
+    },
+    {
+      "id": "alton5",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "ballpark",
+      "current": 20,
+      "target": 8
+    },
+    {
+      "id": "bay_village",
+      "current": 4,
+      "target": 6
+    },
+    {
+      "id": "bayfront",
+      "current": 9,
+      "target": 3
+    },
+    {
+      "id": "blue_lagoon",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "brickell_city",
+      "current": 1,
+      "target": 3
+    },
+    {
+      "id": "brickell_fin",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "brickell_stn",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "calle_ocho",
+      "current": 9,
+      "target": 8
+    },
+    {
+      "id": "convention",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "design",
+      "current": 2,
+      "target": 3
+    },
+    {
+      "id": "dinner_key",
+      "current": 8,
+      "target": 3
+    },
+    {
+      "id": "douglas",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "edgewater",
+      "current": 9,
+      "target": 6
+    },
+    {
+      "id": "flamingo",
+      "current": 8,
+      "target": 6
+    },
+    {
+      "id": "gables",
+      "current": 7,
+      "target": 6
+    },
+    {
+      "id": "gov_center",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "grapeland",
+      "current": 11,
+      "target": 6
+    },
+    {
+      "id": "grove",
+      "current": 7,
+      "target": 8
+    },
+    {
+      "id": "grove_stn",
+      "current": 3,
+      "target": 3
+    },
+    {
+      "id": "health",
+      "current": 2,
+      "target": 3
+    },
+    {
+      "id": "lincoln",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "little_haiti",
+      "current": 7,
+      "target": 6
+    },
+    {
+      "id": "little_havana",
+      "current": 7,
+      "target": 6
+    },
+    {
+      "id": "mdc",
+      "current": 8,
+      "target": 3
+    },
+    {
+      "id": "mid_beach",
+      "current": 4,
+      "target": 6
+    },
+    {
+      "id": "midtown",
+      "current": 5,
+      "target": 3
+    },
+    {
+      "id": "mimo",
+      "current": 0,
+      "target": 8
+    },
+    {
+      "id": "miracle_mile",
+      "current": 3,
+      "target": 3
+    },
+    {
+      "id": "museum_park",
+      "current": 10,
+      "target": 3
+    },
+    {
+      "id": "north_beach",
+      "current": 0,
+      "target": 6
+    },
+    {
+      "id": "ocean_drive",
+      "current": 10,
+      "target": 8
+    },
+    {
+      "id": "overtown",
+      "current": 10,
+      "target": 6
+    },
+    {
+      "id": "shenandoah",
+      "current": 11,
+      "target": 6
+    },
+    {
+      "id": "south_pointe",
+      "current": 5,
+      "target": 3
+    },
+    {
+      "id": "the_roads",
+      "current": 10,
+      "target": 6
+    },
+    {
+      "id": "um",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "venetian",
+      "current": 5,
+      "target": 6
+    },
+    {
+      "id": "virginia_key",
+      "current": 1,
+      "target": 3
+    },
+    {
+      "id": "vizcaya",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "wynwood",
+      "current": 4,
+      "target": 8
+    }
+  ],
+  "vans": [
+    {
+      "id": "V1",
+      "start": "gov_center",
+      "capacity": 10
+    },
+    {
+      "id": "V2",
+      "start": "lincoln",
+      "capacity": 10
+    },
+    {
+      "id": "V3",
+      "start": "miracle_mile",
+      "capacity": 10
+    },
+    {
+      "id": "V4",
+      "start": "design",
+      "capacity": 10
+    },
+    {
+      "id": "V5",
+      "start": "airport",
+      "capacity": 10
+    }
+  ],
+  "closed_roads": [],
+  "events": [
+    {
+      "at_min": 12,
+      "road_id": "ballpark--j_836_27",
+      "action": "close",
+      "reason": "accident"
+    },
+    {
+      "at_min": 30,
+      "road_id": "edgewater--venetian",
+      "action": "close",
+      "reason": "road repairs"
+    },
+    {
+      "at_min": 60,
+      "road_id": "ballpark--j_836_27",
+      "action": "open",
+      "reason": "accident cleared"
+    }
+  ]
+}

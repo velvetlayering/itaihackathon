@@ -1,0 +1,155 @@
+{
+  "format": "scooter-rebalancing/1",
+  "id": "medium",
+  "name": "Medium: before the evening",
+  "description": "22 zones, 175 scooters, 3 vans, daytime traffic and a 2-hour window.",
+  "city": "miami",
+  "slot": "daytime",
+  "start_min": 900,
+  "deadline_min": 1020,
+  "service_min": 2.0,
+  "zones": [
+    {
+      "id": "airport",
+      "current": 0,
+      "target": 15
+    },
+    {
+      "id": "allapattah",
+      "current": 9,
+      "target": 15
+    },
+    {
+      "id": "alton5",
+      "current": 3,
+      "target": 8
+    },
+    {
+      "id": "ballpark",
+      "current": 7,
+      "target": 6
+    },
+    {
+      "id": "bay_village",
+      "current": 0,
+      "target": 3
+    },
+    {
+      "id": "bayfront",
+      "current": 20,
+      "target": 6
+    },
+    {
+      "id": "brickell_fin",
+      "current": 2,
+      "target": 12
+    },
+    {
+      "id": "calle_ocho",
+      "current": 21,
+      "target": 6
+    },
+    {
+      "id": "design",
+      "current": 10,
+      "target": 8
+    },
+    {
+      "id": "douglas",
+      "current": 3,
+      "target": 15
+    },
+    {
+      "id": "gables",
+      "current": 11,
+      "target": 3
+    },
+    {
+      "id": "health",
+      "current": 21,
+      "target": 12
+    },
+    {
+      "id": "mdc",
+      "current": 4,
+      "target": 8
+    },
+    {
+      "id": "mid_beach",
+      "current": 5,
+      "target": 3
+    },
+    {
+      "id": "midtown",
+      "current": 11,
+      "target": 8
+    },
+    {
+      "id": "mimo",
+      "current": 4,
+      "target": 5
+    },
+    {
+      "id": "miracle_mile",
+      "current": 18,
+      "target": 8
+    },
+    {
+      "id": "museum_park",
+      "current": 12,
+      "target": 5
+    },
+    {
+      "id": "shenandoah",
+      "current": 2,
+      "target": 3
+    },
+    {
+      "id": "the_roads",
+      "current": 5,
+      "target": 3
+    },
+    {
+      "id": "um",
+      "current": 3,
+      "target": 8
+    },
+    {
+      "id": "vizcaya",
+      "current": 4,
+      "target": 15
+    }
+  ],
+  "vans": [
+    {
+      "id": "V1",
+      "start": "gov_center",
+      "capacity": 10
+    },
+    {
+      "id": "V2",
+      "start": "lincoln",
+      "capacity": 10
+    },
+    {
+      "id": "V3",
+      "start": "miracle_mile",
+      "capacity": 10
+    }
+  ],
+  "closed_roads": [],
+  "events": [
+    {
+      "at_min": 17,
+      "road_id": "j_watson--alton5",
+      "action": "close",
+      "reason": "accident"
+    },
+    {
+      "at_min": 45,
+      "road_id": "j_i95_us1--vizcaya",
+      "action": "close",
+      "reason": "road repairs"
+    }
+  ]
+}
