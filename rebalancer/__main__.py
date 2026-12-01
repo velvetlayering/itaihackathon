@@ -167,7 +167,8 @@ def _fleet(args: argparse.Namespace) -> None:
     ]
     parts = [
         "# Fleet size comparison\n",
-        f"Algorithm: {ALGORITHMS[args.algorithm]}, best of 3 runs per size, no road events. "
+        f"Algorithm: {ALGORITHMS[args.algorithm]}, best of 3 runs per size and the best plan of the smaller fleet (extra vans may stay "
+        "idle), no road events. "
         "For shared cases, changing the fleet is our extension, so these scores are not "
         "comparable with other teams. Created with `python -m rebalancer fleet`.\n",
     ]

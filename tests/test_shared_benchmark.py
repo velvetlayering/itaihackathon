@@ -219,9 +219,12 @@ def test_direct_links_match_the_benchmark_and_a_closure_gives_a_detour():
     assert closed.paths.find("depot", "s000").km > km
 
 
-def test_fleet_comparison_uses_the_official_evaluator():
-    results = compare_fleets(load_case("easy_evening_s11"), "greedy", (2, 3), seeds=(1,))
-    assert [result.van_count for result in results] == [2, 3]
+@pytest.mark.parametrize("case_id", ["easy_evening_s11", "medium_evening_s11"])
+def test_a_larger_fleet_never_looks_worse(case_id):
+    results = compare_fleets(load_case(case_id), "sa", (2, 3, 4, 5), seeds=(1,), effort=0.02)
+    assert [result.van_count for result in results] == [2, 3, 4, 5]
+    for smaller, larger in zip(results, results[1:]):
+        assert larger.totals.key <= smaller.totals.key
 
 
 def test_suite_summary_and_reports():

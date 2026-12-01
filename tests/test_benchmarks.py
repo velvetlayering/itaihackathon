@@ -79,8 +79,10 @@ def test_runner_and_reports():
     assert result.runs == 1 and result.events.replans >= 1
     assert "Collins Avenue" not in route_sheets(scenario, result.best_plan)
     assert "Pick up" in route_sheets(scenario, result.best_plan)
-    fleets = compare_fleets(scenario, "greedy", sizes=(2, 3), seeds=(1,))
-    assert [fleet.van_count for fleet in fleets] == [2, 3]
+    fleets = compare_fleets(scenario, "greedy", sizes=(2, 3, 4, 5), seeds=(1,))
+    assert [fleet.van_count for fleet in fleets] == [2, 3, 4, 5]
+    keys = [fleet.totals.key for fleet in fleets]
+    assert keys == sorted(keys, reverse=True)
 
 
 def test_clock_passes_midnight():

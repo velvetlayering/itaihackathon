@@ -11,7 +11,7 @@ from statistics import mean, pstdev
 from time import perf_counter
 
 from rebalancer.benchmarks import official
-from rebalancer.core.models import Plan, Scenario
+from rebalancer.core.models import Plan, Scenario, VanRoute
 from rebalancer.optimization.solver import ALGORITHMS, solve
 from rebalancer.planning.problem import PlanningProblem, problem_from_scenario
 from rebalancer.planning.validator import validate_plan
@@ -219,17 +219,25 @@ def compare_fleets(
 ) -> list[FleetResult]:
     """Best plan over the seeds for each fleet size, without road events.
 
-    Each size is solved from scratch. An extra van can never make the true
-    optimum worse, but a heuristic may still find a slightly longer plan.
+    A smaller fleet is part of a larger one, and extra vans may stay idle. So the
+    best plan of the previous size is also a candidate for the next one. Without
+    it, the randomness of the search could make a larger fleet look worse.
     """
-    results = []
-    for size in sizes:
+    results: list[FleetResult] = []
+    for size in sorted(sizes):
         fleet = with_fleet(scenario, size)
         if fleet.official_case is not None:
             # The official evaluator must know the changed fleet as well.
             fleet = replace(fleet, official_case=_official_case_for(fleet))
         problem = problem_from_scenario(fleet)
         plans = [solve(problem, algorithm, seed, effort) for seed in seeds]
+        if results:
+            smaller = results[-1].plan
+            idle = [
+                VanRoute(van.id, van.start, [], 0.0, 0.0)
+                for van in fleet.vans[len(smaller.routes):]
+            ]
+            plans.append(replace(smaller, routes=[*smaller.routes, *idle]))
         totals = [checked_totals(fleet, problem, plan) for plan in plans]
         best = min(range(len(plans)), key=lambda i: totals[i].key)
         results.append(
