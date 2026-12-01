@@ -1,0 +1,2 @@
+# The benchmark manifest stores SHA-256 sums, so git must not change line endings.
+benchmarks/** -text
