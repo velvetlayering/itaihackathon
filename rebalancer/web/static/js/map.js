@@ -98,9 +98,9 @@ export class CityMap {
       if (this.isComplete) {
         const text = place.id === "depot" ? "Depot" : place.id;
         // Labels of places near the right edge go to the left side.
-        const onLeft = x > WIDTH - 90;
+        const onLeft = x > WIDTH - 80;
         labelLayer.append(
-          svg("text", { class: "place-label", x: x + (onLeft ? -21 : 21), y: y + 5,
+          svg("text", { class: "place-label", x: x + (onLeft ? -23 : 23), y: y + 6,
             "text-anchor": onLeft ? "end" : "start", text }),
         );
       }
@@ -242,10 +242,10 @@ export class CityMap {
       const [x, y] = this.placePoint(zone.id);
       const difference = zone.current - zone.target;
       let shape;
-      if (difference > 0) shape = svg("circle", { class: "zone-surplus", cx: x, cy: y, r: 14 });
+      if (difference > 0) shape = svg("circle", { class: "zone-surplus", cx: x, cy: y, r: 18 });
       else if (difference < 0) {
-        shape = svg("rect", { class: "zone-deficit", x: x - 13, y: y - 13, width: 26, height: 26 });
-      } else shape = svg("circle", { class: "zone-balanced", cx: x, cy: y, r: 9 });
+        shape = svg("rect", { class: "zone-deficit", x: x - 17, y: y - 17, width: 34, height: 34 });
+      } else shape = svg("circle", { class: "zone-balanced", cx: x, cy: y, r: 12 });
       const text = svg("text", {
         class: [
           "zone-text",
@@ -285,7 +285,7 @@ export class CityMap {
       const part = snap ? 0 : share; // reduced motion: stay at the last place
       let x = ax + (bx - ax) * part;
       // At a place, stand on top of the zone symbol and keep its number visible.
-      const y = ay + (by - ay) * part - (part === 0 ? 16 : 0);
+      const y = ay + (by - ay) * part - (part === 0 ? 20 : 0);
       while (taken.some(([tx, ty]) => Math.abs(tx - x) < 40 && Math.abs(ty - y) < 26)) x += 42;
       taken.push([x, y]);
       node.classList.toggle("smooth", smooth);

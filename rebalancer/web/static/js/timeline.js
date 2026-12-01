@@ -29,7 +29,9 @@ export function drawTimeline(root, caption, state) {
   const bottom = TOP + state.vans.length * ROW;
   const title =
     root.querySelector("title") ??
-    svg("title", { id: "timeline-name", text: "Load of each van over time" });
+    svg("title", { id: "timeline-name" });
+  const name = "Load of each van over time";
+  if (title.textContent !== name) title.textContent = name; // could be from a 0-van case
   const items = [];
 
   const stepOptions = [5, 10, 15, 20, 30, 60, 120];

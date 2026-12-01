@@ -2,7 +2,7 @@
 // One native list with 1000 items would be slow to use without type-ahead.
 
 import { get } from "./api.js";
-import { announce, el, showAlert } from "./ui.js";
+import { announce, clearAlert, el, showAlert } from "./ui.js";
 
 const DETAIL_DELAY_MS = 300; // arrow keys pass many items before the user stops
 const naturalOrder = new Intl.Collator("en", { numeric: true });
@@ -20,15 +20,18 @@ export class ScenarioPicker {
   /**
    * prefix: ids of the selects are `${prefix}-group` and `${prefix}-scenario`.
    * accepts(scenario) can leave scenarios out; onChange(picker) runs after every
-   * change; onDetails(details) gets the data for the newest choice.
+   * change; onDetails(details) gets the data for the newest choice. onClear()
+   * removes the old details, so they never stay next to a new choice.
    */
-  constructor(prefix, { accepts = () => true, onChange = () => {}, onDetails } = {}) {
+  constructor(prefix, { accepts = () => true, onChange = () => {}, onDetails, onClear = () => {} } = {}) {
     this.group = document.getElementById(`${prefix}-group`);
     this.select = document.getElementById(`${prefix}-scenario`);
     this.error = document.getElementById(`${prefix}-scenario-error`);
     this.accepts = accepts;
     this.onChange = onChange;
     this.onDetails = onDetails;
+    this.onClear = onClear;
+    this.alertText = "";
     this.request = 0;
     this.timer = 0;
     this.group.addEventListener("change", () => {
@@ -56,7 +59,9 @@ export class ScenarioPicker {
     this.group.replaceChildren(...groups.map((name) => el("option", { value: name, text: name })));
     if (groups.includes(oldGroup)) this.group.value = oldGroup;
     this.fillScenarios(oldValue);
-    if (this.select.value !== oldValue) this.changed(false);
+    // Ids of the simulated day are used again, so their details may be new.
+    const reused = this.select.value.startsWith("day-");
+    if (this.select.value !== oldValue || reused) this.changed(false);
   }
 
   fillScenarios(wanted) {
@@ -85,6 +90,14 @@ export class ScenarioPicker {
     if (!this.onDetails) return;
     const mine = ++this.request;
     clearTimeout(this.timer);
+    this.onClear();
+    this.error.hidden = true;
+    if (this.alertText) {
+      // Remove only our own message, not an alert from another part of the page.
+      const shown = document.getElementById("alert").textContent;
+      if (shown === this.alertText) clearAlert();
+      this.alertText = "";
+    }
     this.timer = setTimeout(() => this.loadDetails(mine, byUser), byUser ? DETAIL_DELAY_MS : 0);
   }
 
@@ -102,7 +115,8 @@ export class ScenarioPicker {
       console.error(error);
       this.error.textContent = `The details did not load. ${error.message}`;
       this.error.hidden = false;
-      showAlert(this.error.textContent);
+      this.alertText = this.error.textContent;
+      showAlert(this.alertText);
     }
   }
 }

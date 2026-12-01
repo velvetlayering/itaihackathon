@@ -346,18 +346,19 @@ tr.is-done td, tr.is-done th { background: var(--panel); }
   stroke: #fff;
   stroke-width: 4;
   paint-order: stroke;
-  font: 600 14px var(--sans);
+  font: 600 18px var(--sans);
   pointer-events: none;
 }
 .zone-text {
   fill: #1f2937;
-  font: 700 14px var(--sans);
+  font: 700 18px var(--sans);
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
 }
 .zone-text.on-dark { fill: #fff; }
-.zone-text.long { font-size: 12px; }
+.zone-text.long { font-size: 18px; letter-spacing: -1px; }
+.legend .zone-text { font-size: 12px; }
 .zone, .van { pointer-events: none; }
 .route-case { fill: none; stroke: #fff; stroke-width: 8; stroke-linecap: round; }
 .route { fill: none; stroke-width: 4.5; }

@@ -3,7 +3,9 @@
 import { get, post } from "./api.js";
 import { chooseScenario } from "./live.js";
 import { loadScenarios, ScenarioPicker } from "./scenarios.js";
-import { barChart, el, formData, listNames, number, renderTable, runTask } from "./ui.js";
+import {
+  barChart, el, formData, listNames, number, renderTable, runTask, showAlert,
+} from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -194,7 +196,9 @@ export async function loadSavedResults() {
     ({ summary: saved } = await get("api/benchmark/summary"));
   } catch (error) {
     console.error(error);
-    $("saved-note").textContent = `The saved results did not load. ${error.message}`;
+    const message = `The saved results did not load. ${error.message}`;
+    $("saved-note").textContent = message;
+    if (!$("view-benchmark").hidden) showAlert(message);
     return;
   }
   if (!saved) {
@@ -305,6 +309,8 @@ function showFleet({ scenario, results }) {
 
 // ---------------------------------------------------------------------------
 
+const SLOTS_FAILED = "The slots could not be loaded. Simulate the day again to open them.";
+
 /** The slots of this day are new scenarios. Load them before showing buttons. */
 async function loadDayScenarios(data) {
   try {
@@ -391,8 +397,8 @@ function showDay({ reports, canOpen }, body, openLive) {
         )
       : el("p", {
           class: "error",
-          text: "The slots could not be loaded. Simulate the day again to open them.",
+          text: SLOTS_FAILED,
         }),
   );
-  return `Day finished. ${summary}`;
+  return `Day finished. ${summary}${canOpen ? "" : ` ${SLOTS_FAILED}`}`;
 }

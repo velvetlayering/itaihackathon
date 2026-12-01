@@ -145,7 +145,7 @@
                     <option value="road repairs">Road repairs</option>
                   </select>
                 </div>
-                <button id="road-button" type="button">Close road</button>
+                <button id="road-button" type="button" aria-describedby="road-state">Close road</button>
               </div>
               <p id="road-state" class="help"></p>
             </section>
@@ -245,7 +245,8 @@
     <section id="view-fleet" aria-labelledby="fleet-title" hidden>
       <h2 id="fleet-title" tabindex="-1">Fleet size</h2>
       <p class="summary">The same scenario with 2, 3, 4 and 5 vans. Each result is the best of
-        three runs without road events. For benchmark cases these are what-if fleets: the results
+        three runs without road events. For 3 to 5 vans, it can also be the previous fleet's best
+        plan with one extra van idle. For benchmark cases these are what-if fleets: the results
         are not official scores, because the real case has its own fleet.</p>
       <form id="fleet-form" class="toolbar">
         <div class="field">

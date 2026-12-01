@@ -62,9 +62,10 @@ function showScenario(scenario) {
   }
   wantedVans = null;
   $("scenario-summary").textContent = text.trim();
+  if (scenario.shared && !scenario.van_count) return "This case has no vans.";
   return scenario.shared
     ? `${scenario.van_count} vans, fixed fleet. Automatic road events are not available. ` +
-        "You can still close roads by hand after you build the plan."
+        "If the plan has trips, you can close roads by hand."
     : `${scenario.van_count} vans suggested. You can change the number of vans.`;
 }
 
@@ -72,6 +73,9 @@ export function initLive() {
   picker = new ScenarioPicker("plan", {
     onChange: updateFormFields,
     onDetails: showScenario,
+    onClear: () => {
+      $("scenario-summary").textContent = "";
+    },
   });
   $("plan-form").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -330,7 +334,9 @@ function updateVisibleRoads() {
     }
   }
   const select = $("road");
-  if (document.activeElement === select) return; // updated on blur
+  // Updated on blur. An empty list is filled at once, so it never looks as if
+  // the plan had no trips.
+  if (document.activeElement === select && select.options.length) return;
 
   const shown = new Set(visibleRoads);
   if (select.value) shown.add(select.value);

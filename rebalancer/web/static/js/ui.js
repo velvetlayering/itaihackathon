@@ -138,6 +138,7 @@ export function renderTable(container, { caption, columns, rows, empty = "No dat
   wrap.dataset.label = caption;
   if (!rows.length) {
     if (wrap.textContent !== empty) wrap.replaceChildren(el("p", { text: empty }));
+    updateScrollRegion(wrap);
     return;
   }
 
@@ -176,6 +177,7 @@ export function renderTable(container, { caption, columns, rows, empty = "No dat
     wrap.scrollLeft = scrollLeft;
   }
   watchScrollRegion(wrap);
+  updateScrollRegion(wrap); // the caption can change without a new size
 }
 
 /**
@@ -279,7 +281,7 @@ export async function runTask(form, results, { running, task, done }) {
   const note = el("span", { text: running });
   state.replaceChildren(note, el("progress", { "aria-label": running }));
   announce(running);
-  const reminder = setInterval(() => announce("Still running."), 15000);
+  const reminder = setInterval(() => announce("Still running."), 60000);
 
   try {
     const message = done(await task());
