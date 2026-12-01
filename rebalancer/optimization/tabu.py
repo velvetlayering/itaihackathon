@@ -11,7 +11,7 @@ Two details matter a lot in this problem:
 - Equal-cost moves are allowed. Pairing zones in a different way often costs
   nothing at first, yet it is the only road to a better plan (a plateau).
 - After many iterations without a new best, the search restarts from the best
-  solution after a few random moves (a kick), so it does not repeat itself.
+  solution after 12 random moves (a kick), so it can reach distant regions.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ class TabuParams:
     candidates: int = 60
     tenure: int = 3
     restart_after: int = 100  # iterations without a new best
-    kick_moves: int = 4  # random moves made after each restart
+    kick_moves: int = 12  # random moves made after each restart
 
 
 def tabu_search(
