@@ -70,29 +70,62 @@ def pair_zones(
 def best_insertion(
     problem: PlanningProblem, solution: Solution, job_id: int
 ) -> Solution | None:
-    """Put an unassigned job where it adds the least distance (time breaks ties)."""
-    job = solution.jobs[job_id]
+    """Put an unassigned job where it adds the least distance (time breaks ties).
+
+    The added distance of a pair of positions depends only on the neighbouring
+    zones, so it costs O(1). The full check of capacity, deadline and order
+    runs only for pairs that can still win.
+    """
+    job, jobs = solution.jobs[job_id], solution.jobs
+    far = float("inf")
+    no_leg = (far, far)
+
+    def km(a: str, b: str | None) -> float:
+        return 0.0 if b is None else problem.legs.get((a, b), no_leg)[0]
+
     best_key, best_van, best_route = None, -1, ()
     van_indexes = [job.van] if job.on_board else range(len(problem.vans))
     for index in van_indexes:
         route = solution.routes[index]
-        old_km = solution.stats[index][0]
-        for i in range(len(route) + 1):
-            if job.on_board:
-                candidates = [route[:i] + (-job_id,) + route[i:]]
-            else:
-                head = route[:i] + (job_id,)
-                candidates = [
-                    head + route[i:j] + (-job_id,) + route[j:]
-                    for j in range(i, len(route) + 1)
-                ]
-            for candidate in candidates:
-                result = evaluate_route(problem, solution.jobs, index, candidate)
-                if result is None:
-                    continue
-                key = (round(result[0] - old_km, 6), result[1])
-                if best_key is None or key < best_key:
-                    best_key, best_van, best_route = key, index, candidate
+        size = len(route)
+        # zones[i] is the zone before position i, zones[i + 1] the one after it.
+        zones: list[str | None] = [problem.vans[index].node]
+        zones += [jobs[t].source if t > 0 else jobs[-t].target for t in route]
+        zones.append(None)
+
+        def detour(zone: str, i: int) -> float:
+            before, after = zones[i], zones[i + 1]
+            return km(before, zone) + km(zone, after) - km(before, after)
+
+        drop_cost = [detour(job.target, j) for j in range(size + 1)]
+        pairs: list[tuple[float, int, int]] = []
+        if job.on_board:
+            pairs = [(drop_cost[j], j, j) for j in range(size + 1)]
+        else:
+            for i in range(size + 1):
+                before, after = zones[i], zones[i + 1]
+                together = (
+                    km(before, job.source)
+                    + km(job.source, job.target)
+                    + km(job.target, after)
+                    - km(before, after)
+                )
+                pairs.append((together, i, i))
+                pick_cost = detour(job.source, i)
+                pairs.extend((pick_cost + drop_cost[j], i, j) for j in range(i + 1, size + 1))
+
+        for added, i, j in pairs:
+            added = round(added, 6)
+            if added == far or (best_key is not None and added > best_key[0]):
+                continue
+            pickup = () if job.on_board else (job_id,)
+            candidate = route[:i] + pickup + route[i:j] + (-job_id,) + route[j:]
+            result = evaluate_route(problem, jobs, index, candidate)
+            if result is None:
+                continue
+            key = (added, result[1])
+            if best_key is None or key < best_key:
+                best_key, best_van, best_route = key, index, candidate
     if best_key is None:
         return None
     return replace_routes(problem, solution, {best_van: best_route})
