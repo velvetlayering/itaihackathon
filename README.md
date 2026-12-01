@@ -10,10 +10,16 @@ git clone https://github.com/velvetlayering/itaihackathon.git
 cd itaihackathon
 git rev-parse --show-object-format
 git pull
-git checkout -b main origin/main
+git switch main
 ```
 
-if done, you are ready to go.
+if:
+
+- the terminal prints `sha256`,
+- `git pull` goes through,
+- `git switch main` goes through,
+
+you are ready to go.
 
 ## how to contribute.
 
