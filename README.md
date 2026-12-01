@@ -6,8 +6,9 @@ in the terminal of your choice, go to the directory you want this repo to be in.
 execute these commands:
 
 ```bash
-git init --object-format=sha256
-git remote add origin https://github.com/velvetlayering/itaihackathon.git
+git clone https://github.com/velvetlayering/itaihackathon.git
+cd itaihackathon
+git rev-parse --show-object-format
 git pull
 git checkout -b main origin/main
 ```
