@@ -37,17 +37,25 @@ export const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)
 
 const AUTO_GAP_MS = 5000;
 let statusTimer = 0;
+let waiting = [];
 let autoMessages = [];
 let autoTimer = 0;
 let lastAuto = -AUTO_GAP_MS;
 
-/** Announce the result of a user action. A newer message replaces a waiting one. */
-export function announce(message) {
+/**
+ * Announce the result of a user action. Messages that arrive together are
+ * joined. With `replace`, the new message drops the waiting ones (quick steps).
+ */
+export function announce(message, { replace = false } = {}) {
+  if (!message) return;
+  if (replace) waiting = [];
+  if (!waiting.includes(message)) waiting.push(message);
   clearTimeout(statusTimer);
   const status = document.getElementById("status");
   status.textContent = "";
   statusTimer = setTimeout(() => {
-    status.textContent = message;
+    status.textContent = waiting.join(" ");
+    waiting = [];
   }, 120);
 }
 
@@ -90,11 +98,12 @@ function updateScrollRegion(region) {
   const overflows =
     region.scrollWidth > region.clientWidth + 1 || region.scrollHeight > region.clientHeight + 1;
   if (overflows) {
-    region.setAttribute("role", "region");
+    // A group, not a region: many landmarks would make navigation harder.
+    region.setAttribute("role", "group");
+    region.setAttribute("aria-label", region.dataset.label);
     region.setAttribute("tabindex", "0");
   } else if (document.activeElement !== region) {
-    region.removeAttribute("role");
-    region.removeAttribute("tabindex");
+    for (const name of ["role", "aria-label", "tabindex"]) region.removeAttribute(name);
   }
 }
 
@@ -122,15 +131,15 @@ export function watchScrollRegion(region) {
  */
 export function renderTable(container, { caption, columns, rows, empty = "No data." }) {
   let wrap = container.querySelector(":scope > .table-wrap");
-  if (!rows.length) {
-    container.replaceChildren(el("p", { text: empty }));
-    return;
-  }
   if (!wrap) {
     wrap = el("div", { class: "table-wrap", "data-scroll-region": true });
     container.replaceChildren(wrap);
   }
-  wrap.setAttribute("aria-label", caption);
+  wrap.dataset.label = caption;
+  if (!rows.length) {
+    if (wrap.textContent !== empty) wrap.replaceChildren(el("p", { text: empty }));
+    return;
+  }
 
   const cellClass = (column) =>
     [column.number && "number", column.className].filter(Boolean).join(" ") || null;
@@ -160,11 +169,35 @@ export function renderTable(container, { caption, columns, rows, empty = "No dat
     el("thead", {}, head),
     el("tbody", {}, ...body),
   );
-  const { scrollTop, scrollLeft } = wrap;
-  wrap.replaceChildren(table);
-  wrap.scrollTop = scrollTop;
-  wrap.scrollLeft = scrollLeft;
+  if (!updateInPlace(wrap.querySelector("table"), table)) {
+    const { scrollTop, scrollLeft } = wrap;
+    wrap.replaceChildren(table);
+    wrap.scrollTop = scrollTop;
+    wrap.scrollLeft = scrollLeft;
+  }
   watchScrollRegion(wrap);
+}
+
+/**
+ * Copy only the changed cells into the old table, so a screen reader does not
+ * lose its place. Returns false when the tables have different shapes.
+ */
+function updateInPlace(oldTable, newTable) {
+  if (!oldTable || oldTable.rows.length !== newTable.rows.length) return false;
+  const oldRows = [...oldTable.rows];
+  const newRows = [...newTable.rows];
+  if (oldRows.some((row, i) => row.cells.length !== newRows[i].cells.length)) return false;
+  if (oldTable.caption.textContent !== newTable.caption.textContent) {
+    oldTable.caption.textContent = newTable.caption.textContent;
+  }
+  oldRows.forEach((row, i) => {
+    if (row.className !== newRows[i].className) row.className = newRows[i].className;
+    [...row.cells].forEach((cell, j) => {
+      const fresh = newRows[i].cells[j];
+      if (cell.innerHTML !== fresh.innerHTML) cell.replaceChildren(...fresh.childNodes);
+    });
+  });
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -257,7 +290,9 @@ export async function runTask(form, results, { running, task, done }) {
     console.error(error);
     const hadResults = results.childElementCount > 0 && !results.hidden;
     const old = hadResults ? " The results below are from the previous run." : "";
-    state.replaceChildren(el("span", { class: "error", text: `The run failed.${old}` }));
+    state.replaceChildren(
+      el("span", { class: "error", text: `The run failed. ${error.message}${old}` }),
+    );
     showAlert(`${error.message} To retry, use "${label}" again.`);
   } finally {
     clearInterval(reminder);

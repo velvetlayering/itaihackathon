@@ -30,14 +30,17 @@ export function fillScenarioSelects(scenarios) {
   }
 }
 
-function onSubmit(formId, resultsId, numeric, path, running, showResults) {
+function onSubmit(formId, resultsId, numeric, path, running, showResults, prepare) {
   const form = $(formId);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const body = formData(form, numeric);
     runTask(form, $(resultsId), {
       running,
-      task: () => post(path, body),
+      task: async () => {
+        const data = await post(path, body);
+        return prepare ? prepare(data) : data;
+      },
       done: (data) => showResults(data, body),
     });
   });
@@ -50,7 +53,7 @@ export function initExperiments(openLive) {
     "Planning for 2 to 5 vans, up to about 40 seconds", showFleet);
   onSubmit("day-form", "day-results", ["scooters", "vans", "seed"], "api/day",
     "Simulating four time slots, about 10 seconds",
-    (data, body) => showDay(data, body, openLive));
+    (data, body) => showDay(data, body, openLive), loadDayScenarios);
 }
 
 // ---------------------------------------------------------------------------
@@ -199,22 +202,26 @@ function showFleet({ scenario, results }) {
 
 // ---------------------------------------------------------------------------
 
-async function refreshScenarios() {
-  const scenarios = await get("api/scenarios");
-  setScenarios(scenarios);
-  fillScenarioSelects(scenarios);
+/** The slots of this day are new scenarios. Load them before showing buttons. */
+async function loadDayScenarios(data) {
+  try {
+    const scenarios = await get("api/scenarios");
+    setScenarios(scenarios);
+    fillScenarioSelects(scenarios);
+    return { ...data, canOpen: true };
+  } catch (error) {
+    console.error(error);
+    return { ...data, canOpen: false };
+  }
 }
 
-function showDay({ reports }, body, openLive) {
+function showDay({ reports, canOpen }, body, openLive) {
   const sum = (key) => reports.reduce((total, report) => total + report[key], 0);
   const trips = sum("trips");
   const withVans = sum("lost_with_rebalancing");
   const without = sum("lost_without_rebalancing");
   const summary =
     `Lost trips out of ${trips}: ${withVans} with rebalancing and ${without} without it.`;
-
-  // The four slots of this day can now be opened in the live view.
-  refreshScenarios().catch((error) => console.error(error));
 
   $("day-results").replaceChildren(
     el("h3", { text: `Result with ${body.vans} vans` }),
@@ -268,18 +275,23 @@ function showDay({ reports }, body, openLive) {
         "by 2. Morning results are equal because the vans start working after the morning trips.",
     }),
     el("h3", { text: "Open a slot in the live simulation" }),
-    el(
-      "div",
-      { class: "slot-buttons" },
-      ...reports.map((report) => {
-        const button = el("button", { type: "button", text: `Open ${report.slot}` });
-        button.addEventListener("click", () => {
-          chooseScenario(report.scenario_id, body.vans);
-          openLive();
-        });
-        return button;
-      }),
-    ),
+    canOpen
+      ? el(
+          "div",
+          { class: "slot-buttons" },
+          ...reports.map((report) => {
+            const button = el("button", { type: "button", text: `Open ${report.slot}` });
+            button.addEventListener("click", () => {
+              chooseScenario(report.scenario_id, body.vans);
+              openLive();
+            });
+            return button;
+          }),
+        )
+      : el("p", {
+          class: "error",
+          text: "The slots could not be loaded. Simulate the day again to open them.",
+        }),
   );
   return `Day finished. ${summary}`;
 }

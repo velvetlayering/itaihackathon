@@ -72,22 +72,24 @@
         routes will appear here.</p>
 
       <div id="live-results" hidden>
+        <p id="plan-name" class="plan-name"></p>
         <div class="live-grid">
           <div class="map-panel">
-            <div class="map-scroll" data-scroll-region aria-label="City map">
+            <div class="map-scroll" data-scroll-region data-label="City map">
               <svg id="map" role="img" aria-labelledby="map-title" aria-describedby="map-help">
                 <title id="map-title">Map of Miami with zones, roads and van routes</title>
               </svg>
             </div>
             <p id="map-help" class="help">Click a road to close or reopen it, or use the road
               controls next to the map. The tables below show the same data as the map.</p>
-            <ul class="legend" aria-label="Map legend">
+            <ul id="van-legend" class="legend" role="list" aria-label="Van routes on the map"></ul>
+            <ul class="legend" role="list" aria-label="Map symbols">
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-surplus" cx="12" cy="12" r="11"/><text class="zone-text on-dark" x="12" y="12">+4</text></svg> Surplus, pick up</li>
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="zone-deficit" x="2" y="2" width="20" height="20"/><text class="zone-text" x="12" y="12">−4</text></svg> Deficit, drop off</li>
               <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-balanced" cx="12" cy="12" r="8"/><text class="zone-text" x="12" y="12">0</text></svg> Balanced</li>
               <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-closed" d="M1 12H35"/><path class="closed-x" d="M12 6l12 12M24 6L12 18"/></svg> Closed road</li>
-              <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-highlight" d="M8 12H28"/></svg> Selected road</li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="jam-sign" d="M12 2L23 21H1Z"/><text class="jam-text" x="12" y="15">!</text></svg> Slow traffic</li>
+              <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-highlight-edge" d="M12 12H24"/><path class="road-highlight" d="M12 12H24"/></svg> Selected road</li>
+              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="jam-sign" d="M12 2L23 21H1Z"/><text class="jam-text" x="12" y="15">!</text></svg> Slow traffic, with the word Accident at its cause</li>
             </ul>
           </div>
 
@@ -109,6 +111,7 @@
                 </select>
               </div>
             </div>
+            <p id="live-error" class="error" hidden></p>
             <p id="reset-help" class="help">Reset returns to the first plan and reopens all roads
               closed during the simulation.</p>
 
@@ -148,7 +151,7 @@
         <section aria-labelledby="timeline-title">
           <h3 id="timeline-title">Van loads until the deadline</h3>
           <figure class="chart">
-            <div class="chart-scroll" data-scroll-region aria-label="Van load chart">
+            <div class="chart-scroll" data-scroll-region data-label="Van load chart">
               <svg id="timeline" role="img" aria-labelledby="timeline-name"></svg>
             </div>
             <figcaption id="timeline-caption"></figcaption>
@@ -163,8 +166,8 @@
         <div class="two-columns">
           <section aria-labelledby="log-title">
             <h3 id="log-title">Event log</h3>
-            <div id="log-scroll" class="log" data-scroll-region aria-label="Event log">
-              <ol id="log"></ol>
+            <div id="log-scroll" class="log" data-scroll-region data-label="Event log">
+              <ol id="log" role="list"></ol>
             </div>
           </section>
           <section aria-labelledby="unserved-title">

@@ -102,8 +102,8 @@ main > section > *,
 .charts > *,
 .chart > * { min-width: 0; }
 
-.alert:empty { display: none; }
-.alert {
+/* The empty region must stay in the accessibility tree, so no display: none. */
+.alert:not(:empty) {
   padding: 0.75rem clamp(1rem, 3vw, 2.5rem);
   background: #fdecec;
   border-bottom: 3px solid var(--danger);
@@ -170,6 +170,8 @@ button[aria-disabled="true"]:hover {
 .run-state { display: grid; gap: 0.3rem; margin-top: 1.6rem; }
 .run-state progress { width: 12rem; max-width: 100%; accent-color: var(--bay); }
 
+.plan-name { font-weight: 600; }
+
 .empty { padding: 3rem 1rem; background: var(--water); text-align: center; }
 
 /* Live view */
@@ -203,6 +205,7 @@ button[aria-disabled="true"]:hover {
 .legend li { display: flex; align-items: center; gap: 0.4rem; }
 .legend svg { width: 1.6rem; height: 1.6rem; forced-color-adjust: none; background: #fff; }
 .legend svg.wide { width: 2.4rem; }
+.legend svg.route-sample { width: 4.25rem; }
 
 .clock-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1rem; }
 .clock {
@@ -300,7 +303,10 @@ tr.is-done td, tr.is-done th { background: var(--panel); }
 }
 .area-label.bay-label { fill: var(--bay); stroke: var(--water); }
 .road { fill: none; stroke: #5d6875; stroke-linecap: round; }
-.road-highlight { fill: none; stroke: #e0a800; stroke-width: 16; stroke-linecap: round; }
+.road-highlight-edge { fill: none; stroke: #111827; stroke-width: 24; stroke-linecap: round; }
+.road-highlight { fill: none; stroke: #e0a800; stroke-width: 17; stroke-linecap: round; }
+.legend .road-highlight-edge { stroke-width: 16; }
+.legend .road-highlight { stroke-width: 10; }
 .road-closed { fill: none; stroke: #111827; stroke-width: 6; }
 .closed-x { fill: none; stroke: var(--danger); stroke-width: 5; stroke-linecap: round; }
 .closed-x-back { fill: none; stroke: #fff; stroke-width: 11; stroke-linecap: round; }
@@ -326,7 +332,7 @@ tr.is-done td, tr.is-done th { background: var(--panel); }
   pointer-events: stroke;
   cursor: pointer;
 }
-.road-hit:hover { stroke: rgb(255 210 63 / 60%); stroke-width: 12px; }
+.road-hit:hover { stroke: rgb(255 210 63 / 45%); }
 .junction { fill: #5d6875; }
 .zone-surplus { fill: #1f2937; stroke: #fff; stroke-width: 1.5; }
 .zone-deficit { fill: #fff; stroke: #1f2937; stroke-width: 3; }
@@ -360,6 +366,15 @@ tr.is-done td, tr.is-done th { background: var(--panel); }
   .toolbar > button, .run-state { margin-top: 0; }
   .toolbar .field, .toolbar > button { width: 100%; max-width: none; }
   .clock { font-size: 2.5rem; }
+}
+/* Browser zoom shrinks the window in CSS pixels. Without these rules the map
+   would shrink with it, and its labels would never get larger. */
+@media (max-width: 62rem), (max-height: 40rem) {
+  #map { min-width: 57rem; max-height: none; }
+}
+@media (forced-colors: active) {
+  .site-header a { border-bottom-color: Canvas; }
+  .site-header a[aria-current="page"] { border-bottom-color: Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

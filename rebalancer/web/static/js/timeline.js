@@ -20,9 +20,10 @@ export function drawTimeline(root, caption, state) {
   const end = showsDeadline ? Math.max(horizon, longest) : longest * 1.15;
   const x = (minutes) => LEFT + (minutes / end) * (WIDTH - LEFT - RIGHT);
   const bottom = TOP + state.vans.length * ROW;
-  const items = [
-    svg("title", { id: "timeline-name", text: "Load of each van over time" }),
-  ];
+  const title =
+    root.querySelector("title") ??
+    svg("title", { id: "timeline-name", text: "Load of each van over time" });
+  const items = [];
 
   const stepOptions = [5, 10, 15, 20, 30, 60, 120];
   const tick = stepOptions.find((minutes) => end / minutes <= 9) ?? 120;
@@ -75,14 +76,18 @@ export function drawTimeline(root, caption, state) {
   );
 
   root.setAttribute("viewBox", `0 0 ${WIDTH} ${bottom + 8}`);
-  root.replaceChildren(...items);
+  // Keep the same <title> node: it names the image.
+  if (!title.isConnected) root.append(title);
+  for (const node of [...root.children]) if (node !== title) node.remove();
+  root.append(...items);
 
   const deadline = state.scenario.deadline_clock;
-  caption.textContent =
+  const text =
     "Filled area: scooters on board. Dotted line at the top of each row: capacity of " +
     `${state.vans[0].capacity}. Dashed line with a triangle: current time. ` +
     (showsDeadline
       ? `Thick line: deadline at ${deadline}.`
       : `The deadline at ${deadline} (minute ${number(horizon, 0)}) is beyond this scale.`) +
     " The route sheets list the same stops as text.";
+  if (caption.textContent !== text) caption.textContent = text;
 }

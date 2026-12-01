@@ -134,7 +134,10 @@ export class CityMap {
   highlight(roadId) {
     const road = this.roads.get(roadId);
     this.highlightLayer.replaceChildren(
-      ...(road ? [svg("line", { class: "road-highlight", ...this.roadLine(road) })] : []),
+      ...(road
+        ? ["road-highlight-edge", "road-highlight"].map((name) =>
+            svg("line", { class: name, ...this.roadLine(road) }))
+        : []),
     );
   }
 
@@ -176,7 +179,7 @@ export class CityMap {
         svg("text", { class: "jam-text", x, y: y + 2, text: "!" }),
       );
       if (accidents.has(roadId)) {
-        items.push(svg("text", { class: "slow-label", x: x + 15, y: y + 6, text: "Slow" }));
+        items.push(svg("text", { class: "slow-label", x: x + 15, y: y + 6, text: "Accident" }));
       }
     }
     for (const roadId of state.closed) {

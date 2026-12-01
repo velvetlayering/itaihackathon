@@ -6,13 +6,14 @@ import { vanStyle } from "./palette.js";
 import { drawTimeline } from "./timeline.js";
 import {
   announce, announceAuto, clearAlert, clearAutoAnnouncements, el, formData, number,
-  reducedMotion, renderTable, runTask, showAlert, signed, watchScrollRegion,
+  reducedMotion, renderTable, runTask, showAlert, signed, svg, watchScrollRegion,
 } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const TICK_MS = 250;
 const REDUCED_TICK_MS = 1000; // at most one visual update per second
 const DETOUR_PAUSE_MS = 700; // keeps the detour visible before the full replan
+const FINISHED_NOTE = "Work finished. Use Reset to replay.";
 const MAJOR = new Set(["closure", "reopening", "accident", "cleared", "uturn", "detour",
   "replan", "finish"]);
 
@@ -23,6 +24,7 @@ let playing = false;
 let timer = 0;
 let shownEvents = 0;
 let lastSignature = "";
+let replanFailed = false;
 // Every plan or reset starts a new session. Answers of older ones are ignored.
 let session = 0;
 // Server calls run one after another, so states always arrive in order.
@@ -32,13 +34,18 @@ let queue = Promise.resolve();
 // Setup
 // ---------------------------------------------------------------------------
 
-export function setScenarios(list, selectedId) {
+/** Fill the scenario list. The current choice and the van count stay the same. */
+export function setScenarios(list) {
+  const isFirst = !scenarios.length;
   scenarios = list;
   const select = $("plan-scenario");
-  const keep = selectedId ?? select.value;
+  const keep = select.value;
+  const vans = $("plan-vans").value;
   select.replaceChildren(...list.map((s) => el("option", { value: s.id, text: s.name })));
-  if (list.some((s) => s.id === keep)) select.value = keep;
+  const kept = list.some((s) => s.id === keep);
+  if (kept) select.value = keep;
   showScenario();
+  if (kept && !isFirst) $("plan-vans").value = vans;
 }
 
 export function chooseScenario(id, vans) {
@@ -114,6 +121,9 @@ async function buildPlan() {
         toggleRoad(roadId);
       });
       fillRoads(city);
+      drawVanLegend(plan);
+      $("plan-name").textContent =
+        `Current plan: ${plan.scenario.name}, ${plan.algorithm}, ${plan.vans.length} vans`;
       $("live-empty").hidden = true;
       $("live-results").hidden = false;
       show(plan, true);
@@ -130,6 +140,8 @@ function startSession() {
   session += 1;
   shownEvents = 0;
   lastSignature = "";
+  replanFailed = false;
+  clearErrors();
   clearAutoAnnouncements();
   $("log").replaceChildren();
 }
@@ -153,7 +165,26 @@ function call(action, body) {
 function fail(error) {
   console.error(error);
   setPlaying(false);
-  showAlert(`${error.message} Playback is paused.`);
+  const message = `${error.message} Playback is paused.`;
+  $("live-error").textContent = message;
+  $("live-error").hidden = false;
+  if (isVisible()) showAlert(message);
+}
+
+function clearErrors() {
+  $("live-error").hidden = true;
+  clearAlert();
+}
+
+/** Late answers must not talk over another view. */
+const isVisible = () => !$("view-live").hidden;
+
+function say(message, options) {
+  if (isVisible()) announce(message, options);
+}
+
+function sayAuto(messages) {
+  if (isVisible()) announceAuto(messages);
 }
 
 // ---------------------------------------------------------------------------
@@ -162,15 +193,17 @@ function fail(error) {
 
 export function pauseLive() {
   setPlaying(false);
+  clearAutoAnnouncements();
 }
 
 function setPlaying(value) {
   const wasPlaying = playing;
+  if (value && state?.finished) say(FINISHED_NOTE);
   playing = value && state !== null && !state.finished;
   $("play").textContent = playing ? "Pause" : "Play";
   clearTimeout(timer);
   if (playing) {
-    clearAlert();
+    clearErrors();
     schedule();
   } else if (wasPlaying && state) {
     show(state, true);
@@ -191,7 +224,7 @@ async function tick() {
     // Pause freezes the page: a late answer is kept but shown without motion.
     if (!next) return;
     const messages = show(next, false);
-    announceAuto(messages);
+    sayAuto(messages);
     if (next.pending_reoptimise) await finishReplan(true);
   } catch (error) {
     if (mine === session) fail(error);
@@ -207,12 +240,12 @@ async function tick() {
 
 async function step() {
   setPlaying(false);
-  clearAlert();
+  clearErrors();
   try {
     const next = await call("advance", { minutes: 1 });
     if (!next) return;
     const messages = show(next, true);
-    announce(`${next.now_clock}. ${messages.join(" ") || "No new events."}`);
+    say(`${next.now_clock}. ${messages.join(" ") || "No new events."}`, { replace: true });
     if (next.pending_reoptimise) await finishReplan(false);
   } catch (error) {
     fail(error);
@@ -221,14 +254,14 @@ async function step() {
 
 async function reset() {
   setPlaying(false);
-  clearAlert();
+  clearErrors();
   if (!state) return;
   try {
     startSession(); // makes every waiting answer stale
     const next = await call("reset");
     if (!next) return;
     show(next, true);
-    announce("Simulation reset. Roads closed during the simulation are open again.");
+    say("Simulation reset. Roads closed during the simulation are open again.");
   } catch (error) {
     fail(error);
   }
@@ -275,9 +308,9 @@ function updateRoadOptions() {
 
 async function toggleRoad(roadId) {
   if (!state) return;
-  clearAlert();
+  clearErrors();
   if (state.finished) {
-    announce("The work is finished, so road events have no effect. Reset to try again.");
+    say("The work is finished, so road events have no effect. Reset to try again.");
     $("road-state").textContent = "The work is finished. Reset to try road events again.";
     return;
   }
@@ -285,7 +318,7 @@ async function toggleRoad(roadId) {
   try {
     const next = await call(`roads/${roadId}`, { action, reason: $("reason").value });
     if (!next) return;
-    announce(show(next, true).join(" "));
+    say(show(next, true).join(" "));
     if (next.pending_reoptimise) await finishReplan(false);
   } catch (error) {
     fail(error);
@@ -297,11 +330,20 @@ async function finishReplan(automatic) {
   const mine = session;
   await new Promise((resolve) => setTimeout(resolve, DETOUR_PAUSE_MS));
   if (mine !== session || !state.pending_reoptimise) return;
-  const next = await call("reoptimise");
+  let next;
+  try {
+    replanFailed = false;
+    next = await call("reoptimise");
+  } catch (error) {
+    // The replan is still pending on the server. Play or Step tries it again.
+    replanFailed = mine === session;
+    if (replanFailed) drawComparison();
+    throw error;
+  }
   if (!next) return;
   const messages = show(next, true);
-  if (automatic) announceAuto(messages);
-  else if (messages.length) announce(`${messages.join(" ")} ${comparisonText(next)}`);
+  if (automatic) sayAuto(messages);
+  else if (messages.length) say(`${messages.join(" ")} ${comparisonText(next)}`);
 }
 
 function comparisonText({ comparison }) {
@@ -325,7 +367,7 @@ function show(next, force) {
   state = next;
   $("clock").textContent = state.now_clock;
   $("clock-note").textContent = state.finished
-    ? "Work finished"
+    ? FINISHED_NOTE
     : `Deadline ${state.scenario.deadline_clock}`;
   drawVans();
 
@@ -384,6 +426,25 @@ function drawDetails() {
   drawRoads();
 }
 
+function drawVanLegend(plan) {
+  $("van-legend").replaceChildren(
+    ...plan.vans.map((van, index) => {
+      const { color, dash } = vanStyle(index);
+      return el(
+        "li",
+        {},
+        svg(
+          "svg",
+          { viewBox: "0 0 64 24", class: "route-sample", "aria-hidden": "true" },
+          svg("line", { class: "route", x1: 2, x2: 62, y1: 12, y2: 12, stroke: color,
+            "stroke-dasharray": dash }),
+        ),
+        `${van.id} route`,
+      );
+    }),
+  );
+}
+
 function vanTag(index) {
   return el("span", {
     class: "van-tag",
@@ -414,9 +475,12 @@ function drawComparison() {
       : "The full replan was not better, so the vans keep the detour.";
   } else if (state.finished) {
     result = "The vans finished with the detour.";
+  } else if (replanFailed) {
+    result = "The detour is active. The full replan failed. Press Play or Step to retry.";
   }
   $("replan-text").textContent = `${comparison.cause} ${result}`;
-  const waiting = state.finished ? "Not run" : "Running";
+  let waiting = state.finished ? "Not run" : "Running";
+  if (replanFailed) waiting = "Failed";
   const last = final ?? detour;
   const row = (label, key, digits, unit) => [
     label,
