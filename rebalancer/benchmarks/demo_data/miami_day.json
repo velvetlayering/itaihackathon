@@ -1,7 +1,7 @@
 {
   "format": "scooter-rebalancing/1",
-  "id": "medium",
-  "name": "Medium: before the evening",
+  "id": "miami_day",
+  "name": "Miami: before the evening",
   "description": "22 zones, 175 scooters, 3 vans, daytime traffic and a 2-hour window.",
   "city": "miami",
   "slot": "daytime",

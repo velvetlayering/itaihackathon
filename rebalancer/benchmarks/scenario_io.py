@@ -1,24 +1,29 @@
-"""Load and save scenarios. See docs/benchmark_format.md for the JSON format.
+"""Load and save scenarios.
 
-When the shared benchmark of the course appears, add one adapter in
-`rebalancer/benchmarks/adapters/`. Nothing else has to change.
+Two sources:
+  - the shared benchmark in `benchmarks/` (1000 cases, loaded one by one)
+  - our Miami demo scenarios with roads, traffic and closures (`demo_data/`)
+
+A new file format needs one more adapter in `adapters/` and nothing else.
 """
 
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from rebalancer.benchmarks.adapters import native
+from rebalancer.benchmarks import official
+from rebalancer.benchmarks.adapters import native, shared
 from rebalancer.core.models import Scenario
 
-DATA_DIR = Path(__file__).parent / "data"
-DIFFICULTY_ORDER = ("easy", "medium", "hard")
+DEMO_DIR = Path(__file__).parent / "demo_data"
+DEMO_ORDER = ("miami_night", "miami_day", "miami_rush")
 
 # Each adapter has `matches(raw) -> bool` and `parse(raw) -> Scenario`.
 # The first adapter that matches is used.
-ADAPTERS = [native]
+ADAPTERS = [native, shared]
 
 
 def parse_scenario(raw: dict[str, Any]) -> Scenario:
@@ -39,27 +44,31 @@ def save_scenario(scenario: Scenario, path: str | Path, embed_city: bool = False
     Path(path).write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
 
 
-def load_all() -> dict[str, Scenario]:
-    """Every scenario in the data folder: easy, medium, hard, then the others."""
-    scenarios = [load_scenario(path) for path in sorted(DATA_DIR.glob("*.json"))]
+def load_demos() -> dict[str, Scenario]:
+    """The Miami demo scenarios, from the simplest to the hardest."""
+    scenarios = (load_scenario(path) for path in DEMO_DIR.glob("*.json"))
+    by_id = {scenario.id: scenario for scenario in scenarios}
+    order = sorted(by_id, key=lambda i: (i not in DEMO_ORDER, DEMO_ORDER.index(i)
+                                         if i in DEMO_ORDER else 0, i))
+    return {scenario_id: by_id[scenario_id] for scenario_id in order}
 
-    def position(scenario: Scenario) -> tuple[int, str]:
-        known = scenario.id in DIFFICULTY_ORDER
-        return (DIFFICULTY_ORDER.index(scenario.id) if known else 99, scenario.id)
 
-    return {scenario.id: scenario for scenario in sorted(scenarios, key=position)}
+@lru_cache(maxsize=32)
+def load_case(case_id: str) -> Scenario:
+    """One case of the shared benchmark. Only ids from the manifest are valid."""
+    if case_id not in official.case_index():
+        raise KeyError(case_id)
+    return load_scenario(official.case_path(case_id))
 
 
 def check_scenario(scenario: Scenario) -> None:
     """Reject broken input early, with a message that names the problem."""
     places, roads = scenario.city.places, scenario.city.roads
-    for zone in scenario.current.keys() | scenario.target.keys():
+    for zone in scenario.current.keys() | scenario.target.keys() | scenario.collect.keys():
         if zone not in places:
             raise ValueError(f"Unknown zone '{zone}'")
         if scenario.current.get(zone, 0) < 0 or scenario.target.get(zone, 0) < 0:
             raise ValueError(f"Zone '{zone}' has a negative number of scooters")
-    if not scenario.vans:
-        raise ValueError("The scenario needs at least one van")
     if len({van.id for van in scenario.vans}) != len(scenario.vans):
         raise ValueError("Van ids must be unique")
     for van in scenario.vans:
@@ -67,6 +76,8 @@ def check_scenario(scenario: Scenario) -> None:
             raise ValueError(f"Van '{van.id}' starts at unknown place '{van.start}'")
         if van.capacity < 1:
             raise ValueError(f"Van '{van.id}' needs a capacity of at least 1")
+    if scenario.depot is not None and scenario.depot not in places:
+        raise ValueError(f"Unknown depot '{scenario.depot}'")
     if scenario.horizon_min <= 0:
         raise ValueError("The deadline must be later than the start")
     if scenario.service_min < 0:

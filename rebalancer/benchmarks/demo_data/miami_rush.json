@@ -1,7 +1,7 @@
 {
   "format": "scooter-rebalancing/1",
-  "id": "hard",
-  "name": "Hard: evening rush after a match",
+  "id": "miami_rush",
+  "name": "Miami: evening rush after a match",
   "description": "All 43 zones, 200 scooters, 5 vans, rush-hour traffic, a 2-hour window and a crowd at the ballpark that needs split visits.",
   "city": "miami",
   "slot": "evening",

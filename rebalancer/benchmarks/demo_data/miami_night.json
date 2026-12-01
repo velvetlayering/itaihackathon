@@ -1,7 +1,7 @@
 {
   "format": "scooter-rebalancing/1",
-  "id": "easy",
-  "name": "Easy: quiet night",
+  "id": "miami_night",
+  "name": "Miami: quiet night",
   "description": "10 zones, 150 scooters, 2 vans, free roads and a long time window.",
   "city": "miami",
   "slot": "night",

@@ -1,19 +1,22 @@
-"""Create the easy, medium and hard benchmarks. The result is always the same.
+"""Create the three Miami demo scenarios. The result is always the same.
+
+These are NOT the benchmark of the course. They show what the shared benchmark
+does not have: a road network, traffic and scripted road closures.
 
 The imbalance is not invented: we start from the target of the slot, replay
 customer trips and compare the result with the target of the next slot.
 
 The scripted closures were picked by hand on roads that our own plans use, so
-every benchmark really triggers replanning. They are not random.
+every demo really triggers replanning. They are not random.
 
-Run: python -m rebalancer.benchmarks.generate
+Run: python -m rebalancer.benchmarks.generate_demo
 """
 
 from __future__ import annotations
 
 from random import Random
 
-from rebalancer.benchmarks.scenario_io import DATA_DIR, save_scenario
+from rebalancer.benchmarks.scenario_io import DEMO_DIR, save_scenario
 from rebalancer.city.miami import load_miami
 from rebalancer.core.models import (
     SLOT_HOURS,
@@ -33,6 +36,7 @@ from rebalancer.simulation.demand import (
 
 def make_scenario(
     scenario_id: str,
+    level: str,
     name: str,
     description: str,
     slot: Slot,
@@ -45,7 +49,7 @@ def make_scenario(
     events: list[RoadEvent] | None = None,
 ) -> Scenario:
     city = load_miami()
-    rng = Random(f"benchmark-{scenario_id}-{seed}")
+    rng = Random(f"benchmark-{level}-{seed}")
     zones = sorted(rng.sample(city.zones, zone_count))
     if hotspot and hotspot[0] not in zones:
         zones = sorted([hotspot[0], *zones[1:]])
@@ -78,18 +82,20 @@ def make_scenario(
     )
 
 
-def build_benchmarks() -> list[Scenario]:
+def build_demos() -> list[Scenario]:
     return [
         make_scenario(
+            "miami_night",
             "easy",
-            "Easy: quiet night",
+            "Miami: quiet night",
             "10 zones, 150 scooters, 2 vans, free roads and a long time window.",
             Slot.NIGHT, 10, 150, 2, trips=40, seed=11,
             events=[RoadEvent(10, "mid_beach--north_beach", "close", "accident")],
         ),
         make_scenario(
+            "miami_day",
             "medium",
-            "Medium: before the evening",
+            "Miami: before the evening",
             "22 zones, 175 scooters, 3 vans, daytime traffic and a 2-hour window.",
             Slot.DAYTIME, 22, 175, 3, trips=170, seed=22,
             events=[
@@ -98,8 +104,9 @@ def build_benchmarks() -> list[Scenario]:
             ],
         ),
         make_scenario(
+            "miami_rush",
             "hard",
-            "Hard: evening rush after a match",
+            "Miami: evening rush after a match",
             "All 43 zones, 200 scooters, 5 vans, rush-hour traffic, a 2-hour window "
             "and a crowd at the ballpark that needs split visits.",
             Slot.EVENING, 43, 200, 5, trips=240, seed=33, hotspot=("ballpark", 14),
@@ -113,9 +120,9 @@ def build_benchmarks() -> list[Scenario]:
 
 
 def main() -> None:
-    DATA_DIR.mkdir(exist_ok=True)
-    for scenario in build_benchmarks():
-        path = DATA_DIR / f"{scenario.id}.json"
+    DEMO_DIR.mkdir(exist_ok=True)
+    for scenario in build_demos():
+        path = DEMO_DIR / f"{scenario.id}.json"
         save_scenario(scenario, path)
         print(f"Saved {path}")
 

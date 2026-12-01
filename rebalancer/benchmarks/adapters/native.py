@@ -27,6 +27,8 @@ def matches(raw: dict[str, Any]) -> bool:
 
 
 def parse(raw: dict[str, Any]) -> Scenario:
+    if not raw["vans"]:
+        raise ValueError("The scenario needs at least one van")
     return Scenario(
         id=raw["id"],
         name=raw["name"],
@@ -99,6 +101,8 @@ def _parse_city(raw: str | dict[str, Any]) -> City:
 
 
 def dump(scenario: Scenario, embed_city: bool = False) -> dict[str, Any]:
+    if scenario.official_case is not None:
+        raise ValueError("Cases of the shared benchmark have their own format")
     city = scenario.city
     embed_city = embed_city or city.id != "miami"
     return {
