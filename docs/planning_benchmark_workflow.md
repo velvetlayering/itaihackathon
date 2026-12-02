@@ -1,30 +1,30 @@
-# Как работают планирование и бенчмарки
+# How planning and benchmarks work
 
-Проект распределяет самокаты между станциями с заданными целевыми запасами. Планировщик решает, сколько самокатов забрать и доставить, как распределить остановки между фургонами и по каким дорогам ехать. Симулятор исполняет план с учётом перекрытий, а официальный оценщик воспроизводит экспортированное решение и считает метрики. [Формат бенчмарка](benchmark_format.md)
+The project distributes scooters across stations with target stock levels. The planner decides how many scooters to pick up and drop off, how to assign stops to vans, and which roads to take. The simulator executes the plan as closures occur. The official evaluator then replays the exported solution and computes the metrics. [Benchmark format](benchmark_format.md)
 
-## От сценария до плана
+## From scenario to plan
 
-1. **Сценарий.** JSON v2 задаёт направленный граф, длины дорог и время проезда для каждого из четырёх периодов. Выбранный период определяет веса на всю поездку. У станций есть текущий и целевой запас. У пустых фургонов есть стартовые узлы и вместимость. Дедлайн и перекрытия отсчитываются от начала прогона. [Адаптер v2](../rebalancer/benchmarks/adapters/v2.py)
-2. **Задания.** Из текущего запаса каждой станции вычитается целевой. Положительная разница даёт самокаты для погрузки, отрицательная задаёт нужный объём доставки. Greedy сопоставляет достижимые пары и разбивает перевозки на партии. A* заранее строит самые быстрые доступные пути между нужными узлами. [Подготовка задачи](../rebalancer/planning/problem.py) · [Greedy](../rebalancer/planning/greedy.py)
-3. **Маршруты.** Greedy вставляет погрузку и разгрузку в маршруты, проверяя порядок, вместимость, достижимость и дедлайн. Simulated Annealing и Tabu Search могут менять назначения, размеры партий и порядок остановок. При сравнении решений планировщик сначала уменьшает дефицит, затем пробег, затем время последнего фургона. [Цель оптимизации](../rebalancer/planning/solution.py) · [Поиск и перепланирование](modules/3_optimization_and_replanning.md)
+1. **Scenario.** A v2 JSON file defines a directed road graph, edge lengths, and travel times for four periods. The selected period determines travel times for the entire trip. Stations have current and target stock levels. Vans start empty at designated nodes and have a fixed capacity. Deadlines and closures are measured from the start of the run. [V2 adapter](../rebalancer/benchmarks/adapters/v2.py)
+2. **Jobs.** The planner subtracts each station's target from its current stock. A positive difference gives the quantity available for pickup, and a negative difference gives the quantity to deliver. Greedy matches reachable station pairs and splits transfers into batches. A* precomputes the fastest available paths between the relevant nodes. [Problem setup](../rebalancer/planning/problem.py) · [Greedy](../rebalancer/planning/greedy.py)
+3. **Routes.** Greedy inserts pickups and drops into van routes, checking stop order, capacity, reachability, and the deadline. Simulated Annealing and Tabu Search can change assignments, batch sizes, and stop order. When ranking plans, the planner minimizes unmet demand first, distance second, and the last van's finish time third. [Optimization objective](../rebalancer/planning/solution.py) · [Optimization and replanning](modules/3_optimization_and_replanning.md)
 
-## Исполнение и официальная оценка
+## Execution and official evaluation
 
-Симулятор узнаёт о перекрытии в момент события. Фургон может закончить уже начатый перегон по ребру. Если перекрытие затрагивает оставшийся маршрут, планировщик строит объезд, затем пробует улучшить назначения и порядок остановок с учётом текущих позиций, грузов и остатка времени. У повторного поиска собственный бюджет. Уже простаивающие машины остаются на месте, поскольку формат v2 не кодирует ожидание. [Симулятор](../rebalancer/simulation/engine.py) · [Повторный поиск](../rebalancer/optimization/replanning.py)
+The simulator learns about closures when they occur. A van can finish driving along an edge it has already entered. If a closure affects the remaining route, the planner first finds a detour, then tries to improve assignments and stop order using the vans' current positions and loads and the time left. Reoptimization has its own search budget. Vans that are already idle stay put because v2 has no wait action. [Simulator](../rebalancer/simulation/engine.py) · [Reoptimization](../rebalancer/optimization/replanning.py)
 
-В `edge_closure_detour` дороги между `X` и `D` закрываются на минуте 1. Первый фургон уже едет из `A` в `X`. Решение об объезде появляется в журнале на минуте 1, но фургон достигает `X` на минуте 2 и только тогда едет через `C` к `D`. Его поездка занимает 8 минут и 3,40 км. Второй фургон параллельно едет из `B` в `D` за 3 минуты и 1,50 км. Метрики парка — **4,90 км и 8 минут**. Километры складываются, время определяется по завершению последнего фургона. [Сценарий](../benchmarks/cases/edge_closure_detour.json) · [Контрольный результат](../benchmarks/reference/edge_closure_detour.json)
+In `edge_closure_detour`, the roads between `X` and `D` close at minute 1. The first van is already driving from `A` to `X`. The log records the detour decision at minute 1. The van reaches `X` at minute 2 and then continues via `C` to `D`. Its trip takes 8 minutes and covers 3.40 km. The second van drives from `B` to `D` in parallel, taking 3 minutes and covering 1.50 km. The fleet covers **4.90 km and finishes in 8 minutes**. Distance is summed across vans, and the finish time comes from the last van to finish. [Scenario](../benchmarks/cases/edge_closure_detour.json) · [Reference result](../benchmarks/reference/edge_closure_detour.json)
 
-Экспорт содержит выполненные остановки и последовательность `edge_ids` каждого перегона. Журнал перестроений записывается отдельно. Официальный оценщик проигрывает поездки параллельно и проверяет направление рёбер, перекрытия на момент въезда, запас, загрузку и дедлайн. Прогон считается полным, когда достигнуты все цели, выполнены все переданные остановки и фургоны пусты. Эталонный Greedy передаёт остановки без `edge_ids`, поэтому пути для него рассчитывает оценщик. [Экспорт](../rebalancer/benchmarks/official.py) · [Оценщик](../benchmarks/benchmark.py#L148)
+The exported solution lists the stops actually served and the `edge_ids` traversed on each leg. The reroute log is written separately. The official evaluator replays trips in parallel and checks edge direction, closures at entry time, stock, load, and deadlines. A run is complete when all station targets are met, all submitted stops are served, and all vans are empty. The reference Greedy submits stops without `edge_ids`, so the evaluator computes its paths. [Export](../rebalancer/benchmarks/official.py) · [Evaluator](../benchmarks/benchmark.py#L148)
 
-## Команды
+## Commands
 
-Все команды запускаются через `python -m rebalancer`.
+Run these commands through `python -m rebalancer`.
 
-| Команда | Что запускает и выводит | Файлы |
+| Command | What it runs and reports | Files |
 | --- | --- | --- |
-| `plan CASE` | Планирует один сценарий и печатает итоговые метрики и остановки. | С `--output solution.json` пишет решение и `solution.reroutes.json`. |
-| `benchmark [CASE ...]` | Сравнивает собственные методы по заданному числу seed и добавляет эталонные baseline. | `docs/results/shared_selected.md`. |
-| `suite` | Запускает методы на корпусе с одним seed и строит сводку по сложности. С `--limit N` печатает сводку для первых N случаев. | Полный запуск пишет `shared_cases.csv`, `shared_summary.json` и `shared_all_cases.md` в `docs/results/`. Запуск с лимитом выводит только текст. |
-| `fleet [CASE ...]` | Сравнивает планы для 2–5 фургонов на том же графе. Для большего парка может выбрать маршрут меньшего с простаивающими дополнительными фургонами. | Таблица в стандартном выводе. |
+| `plan CASE` | Plans one scenario and prints the final metrics and stops. | With `--output solution.json`, writes the solution and `solution.reroutes.json`. |
+| `benchmark [CASE ...]` | Compares project methods over the specified number of seeds and includes reference baselines. | `docs/results/shared_selected.md`. |
+| `suite` | Runs the methods on the corpus with one seed and summarizes results by difficulty. With `--limit N`, prints a summary for the first N cases. | A full run writes `shared_cases.csv`, `shared_summary.json`, and `shared_all_cases.md` under `docs/results/`. A limited run prints to standard output only. |
+| `fleet [CASE ...]` | Compares plans for 2–5 vans on the same road graph. A larger fleet can reuse a smaller fleet's plan with the extra vans idle. | Prints a table to standard output. |
 
-[Точка входа CLI](../rebalancer/__main__.py) · [Реестр замечаний](planning_benchmark_review.md)
+[CLI entry point](../rebalancer/__main__.py) · [Review findings](planning_benchmark_review.md)

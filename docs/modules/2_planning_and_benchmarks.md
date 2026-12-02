@@ -13,5 +13,5 @@ See the [benchmark format](../benchmark_format.md) for replay semantics.
 `plan` exports one case. `benchmark` compares methods over selected cases and
 seeds. `suite` runs the corpus. `fleet` varies vans on a benchmark v2 case.
 
-- [Как работают планирование и бенчмарки](../planning_benchmark_workflow.md)
-- [Ревью планировщика и бенчмарков](../planning_benchmark_review.md)
+- [How planning and benchmarks work](../planning_benchmark_workflow.md)
+- [Planning and benchmark review](../planning_benchmark_review.md)
