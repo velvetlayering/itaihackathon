@@ -82,6 +82,7 @@ def run_plan(
     plan = solve(problem, algorithm, seed, effort)
     if errors := validate_plan(problem, plan):
         raise RuntimeError(f"Invalid plan for {scenario.id}: {errors[:3]}")
+    # PB-13: The simulation uses its own replanning budget independently of effort.
     simulation = Simulation(scenario, plan, algorithm, seed)
     simulation.run_to_end()
     solution = official.solution_from_simulation(simulation)
