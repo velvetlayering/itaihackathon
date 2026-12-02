@@ -80,20 +80,48 @@
     background: var(--bg-grad); color: var(--text); display: flex; height: 100vh; overflow: hidden;
     font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
   #canvas-wrap { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; }
-  canvas { flex: 1; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas { flex: 1; width: 100%; min-height: 0; display: block; cursor: grab; touch-action: none; }
   canvas.grabbing { cursor: grabbing; }
 
-  #topbar { position: absolute; top: 14px; left: 14px; right: 14px; background: var(--surface);
+  #topbar { margin: 14px 14px 4px; background: var(--surface);
     backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border);
     border-radius: 14px; padding: 9px 13px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
     box-shadow: var(--shadow-md); z-index: 10; }
   .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:14px; margin-right:4px; }
   .brand .dot { width:10px; height:10px; border-radius:50%; background:var(--action-fill); border:1px solid var(--accent); }
-  #viewctl { position:absolute; left:14px; bottom:14px; display:flex; gap:6px; z-index:10; }
+  #map-footer { display: flex; align-items: flex-end; gap: 12px; padding: 4px 14px 14px; }
+  #viewctl { display: flex; gap: 6px; flex: none; }
   #viewctl button { width:38px; height:38px; padding:0; border-radius:10px; font-size:16px; font-weight:800; }
-  #btn-show-ui { position: absolute; top: 14px; right: 14px; z-index: 30; display: none; }
-  body.focus .skip, body.focus #sidebar, body.focus #topbar { display: none; }
-  body.focus #btn-show-ui { display: inline-flex; align-items: center; justify-content: center; }
+  #btn-show-ui { display: none; }
+  body.focus :is(.skip, #sidebar, #topbar .brand, #topbar .case-detail, #btn-focus) { display: none; }
+  body.focus #btn-show-ui { display: inline-block; }
+  #map-feedback { position: fixed; inset: 14px 12px auto; z-index: 30; margin-inline: auto;
+    width: max-content; max-width: min(560px, calc(100% - 24px)); pointer-events: none; }
+  #operation:not(:empty) { display: flex; align-items: center; gap: 9px; padding: 8px 12px;
+    background: var(--surface); border: 1px solid var(--border-strong); color: var(--text);
+    border-radius: 9px; box-shadow: var(--shadow-md); font-size: 12px; font-weight: 700; }
+  #map-feedback .error-banner:not(:empty) { background: var(--surface); box-shadow: var(--shadow-md); }
+  #operation:not(:empty)::before { content: ""; flex: 0 0 14px; width: 14px; height: 14px;
+    border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent);
+    animation: spin .75s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #event-timeline { flex: 1; min-width: 0; padding: 8px 10px; background: var(--surface);
+    border: 1px solid var(--border); border-top-color: var(--border-strong); border-radius: 11px; }
+  .event-heading { display: flex; align-items: baseline; justify-content: space-between;
+    gap: 3px 12px; flex-wrap: wrap; }
+  .event-heading h2 { font-size: 13px; }
+  #event-summary { color: var(--text-soft); font-size: 12px; font-weight: 700;
+    font-variant-numeric: tabular-nums; }
+  #event-list { position: relative; display: flex; gap: 6px; overflow-x: auto; list-style: none;
+    scrollbar-width: thin; }
+  #event-list:not(:empty) { padding: 5px 3px 3px; }
+  #event-list li { flex: none; max-width: min(245px, 90%); }
+  #event-list button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; padding: 4px 8px; font-size: 11px; border-radius: 6px; box-shadow: none; }
+  #event-list time { margin-right: 6px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+  #event-list [aria-current="step"] { background: var(--accent-soft); border-color: var(--accent); }
+  #event-empty { color: var(--muted); font-size: 11px; }
 
   button { background: var(--action-fill); color: var(--btn-text); border: none; padding: 8px 15px; border-radius: 9px;
     font-weight: 700; cursor: pointer; font-size: 13px; font-family: inherit; box-shadow: var(--shadow-sm);
@@ -154,19 +182,24 @@
   .fleet-table th, .fleet-table td { padding: 4px; border-bottom: 1px solid var(--border-strong); }
   @media (max-width: 760px) {
     body { display: block; height: auto; overflow: auto; }
-    #canvas-wrap { height: 60vh; min-height: 340px; }
+    #canvas-wrap { height: 76vh; height: 76dvh; min-height: 510px; }
     #sidebar { width: 100%; height: auto; overflow: visible; }
-    #topbar { position: relative; inset: auto; margin: 8px; }
-    #canvas-wrap canvas { min-height: 0; }
-    body.focus #canvas-wrap { height: 100vh; }
+    #topbar { margin: 8px; }
+    #map-footer { gap: 8px; flex-wrap: wrap; padding: 4px 8px 8px; }
+    #event-timeline { flex-basis: 100%; }
+    body.focus #canvas-wrap { height: 100vh; height: 100dvh; min-height: 320px; }
   }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+    #operation:not(:empty)::before { animation: none; }
+  }
   .row-btns { display:flex; gap:8px; }
   .row-btns button { flex:1; font-size:12px; }
 
   .legend { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; font-size:12px; color:var(--text-soft); }
   .legend .li { display:flex; align-items:center; gap:8px; }
-  .legend svg { flex:none; }
+  .legend :is(svg, img) { flex:none; }
+  .legend img { object-fit: contain; }
 
   .alloc-row { display:flex; gap:8px; align-items:baseline; margin-bottom:6px; font-size:12.5px; }
   .alloc-van { font-weight:800; min-width:30px; }
@@ -195,11 +228,11 @@
     <h1 class="brand"><span class="dot" aria-hidden="true"></span>Scooter Rebalancer</h1>
     <button id="btn-play">▶ Start</button>
     <button id="btn-reset" class="secondary">↺ Reset</button>
-    <div class="badge">Case: <b id="lbl-case">—</b></div>
-    <div class="badge">Solution: <b id="lbl-solution">—</b></div>
-    <div class="badge">Reroutes: <b id="lbl-reroutes">—</b></div>
-    <div class="badge">Period: <span class="pill" id="lbl-period">morning</span></div>
-    <div class="badge">Deadline: <b id="lbl-deadline">180</b> min</div>
+    <div class="badge case-detail">Case: <b id="lbl-case">—</b></div>
+    <div class="badge case-detail">Solution: <b id="lbl-solution">—</b></div>
+    <div class="badge case-detail">Reroutes: <b id="lbl-reroutes">—</b></div>
+    <div class="badge case-detail">Period: <span class="pill" id="lbl-period">morning</span></div>
+    <div class="badge case-detail">Deadline: <b id="lbl-deadline">180</b> min</div>
     <div class="badge">Time: <b id="lbl-time">0.0</b> min</div>
     <div class="badge"><label for="sel-speed">Speed</label>
       <select id="sel-speed">
@@ -210,7 +243,7 @@
         <option value="100">100x</option>
       </select>
     </div>
-    <div class="badge"><label for="sel-theme">Theme</label>
+    <div class="badge case-detail"><label for="sel-theme">Theme</label>
       <select id="sel-theme">
         <option value="auto" selected>Auto</option>
         <option value="morning">Morning</option>
@@ -220,15 +253,29 @@
       </select>
     </div>
     <div class="spacer"></div>
-    <button id="btn-focus" class="secondary">Hide panels</button>
+    <button id="btn-focus" class="secondary" aria-controls="sidebar" aria-expanded="true">Hide panels</button>
+    <button id="btn-show-ui" class="secondary" aria-controls="sidebar" aria-expanded="false">Show panels</button>
+  </div>
+  <div id="map-feedback">
+    <div id="operation" role="status"></div>
+    <div id="err-box" class="error-banner" role="alert"></div>
   </div>
   <canvas id="map" aria-hidden="true"></canvas>
-  <div id="viewctl">
-    <button id="vc-in" class="secondary" aria-label="Zoom in" title="Zoom in">＋</button>
-    <button id="vc-out" class="secondary" aria-label="Zoom out" title="Zoom out">−</button>
-    <button id="vc-fit" class="secondary" aria-label="Fit to screen" title="Fit to screen">⤢</button>
+  <div id="map-footer">
+    <div id="viewctl">
+      <button id="vc-in" class="secondary" aria-label="Zoom in" title="Zoom in">＋</button>
+      <button id="vc-out" class="secondary" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="vc-fit" class="secondary" aria-label="Fit to screen" title="Fit to screen">⤢</button>
+    </div>
+    <section id="event-timeline" aria-labelledby="event-title">
+      <div class="event-heading">
+        <h2 id="event-title">Road events</h2>
+        <div id="event-summary"></div>
+      </div>
+      <ol id="event-list"></ol>
+      <p id="event-empty">No road events</p>
+    </section>
   </div>
-  <button id="btn-show-ui" class="secondary">Show panels</button>
 </div>
 
 <main id="sidebar" tabindex="-1">
@@ -254,7 +301,6 @@
       <label class="file-btn">⟳ Reroute log (optional)<input type="file" id="in-reroutes" accept=".json"></label>
     </div>
     <div id="run-status" class="status" role="status"></div>
-    <div id="err-box" class="error-banner" role="alert"></div>
   </div>
 
   <div class="card">
@@ -320,7 +366,7 @@
         Deficit (needs scooters)
       </div>
       <div class="li">
-        <svg width="24" height="18" viewBox="0 0 24 18"><rect x="1" y="5" width="12" height="7" rx="1.5" fill="#fb923c"/><path d="M13 7h4l3 3v2h-7z" fill="#fb923c"/><circle cx="5" cy="13" r="2" fill="#111827"/><circle cx="16" cy="13" r="2" fill="#111827"/></svg>
+        <img id="van-sprite" src="./van.webp" width="24" height="18" alt="">
         Truck
       </div>
       <div class="li">
@@ -556,6 +602,9 @@ const PRESTART_CLOSURE_MIN = 0.001; // v2 requires closure times to be positive.
 let baseCase = null;
 let caseData = null;
 let addedEvents = [];
+let previousClosureMetrics = null;
+let timelineEntries = [];
+let currentTimelineIndex = -1;
 let serverEvaluation = null;
 let solvedWith = null;
 let busy = false;
@@ -575,6 +624,7 @@ let mouse = { x: -1, y: -1, node: null };
 
 const canvas = document.getElementById("map");
 const ctx = canvas.getContext("2d");
+const vanSprite = byId("van-sprite");
 
 /* ------------------------------ build / simulate ------------------------------ */
 function buildTimelines() {
@@ -609,6 +659,7 @@ function rebuild() {
   try {
     if (!caseData) {
       NODES = {}; EDGES = {}; OUT = {}; ROADPAIRS = []; STATION_BY_NODE = {}; stationTimeline = dict();
+      effectiveEvents = [];
       simResult = { ok: false, error: "no case loaded", states: {} };
     } else {
       ensureCoords(caseData);
@@ -625,6 +676,7 @@ function rebuild() {
   } catch (err) {
     simResult = { ok: false, error: "rebuild: " + err.message, states: {} };
   }
+  rebuildEventTimeline();
   updateUI(); draw();
 }
 function attachReroutes() {
@@ -824,21 +876,25 @@ function drawInner() {
     const pos = st ? truckSample(st, simTime) : { x: start.x_km, y: start.y_km };
     const p = toPx(pos.x, pos.y);
     // truck rides exactly on the road centreline (no lateral offset)
-    const W = Math.max(48, baseRadius() * 4.5) * vs, th = W * 0.62;
+    const W = Math.max(48, baseRadius() * 4.5) * vs;
+    const H = vanSprite.naturalWidth ? W * vanSprite.naturalHeight / vanSprite.naturalWidth : W * 0.62;
     const cx2 = p.x, cy2 = p.y;
     const color = truckColor(i);
     ctx.save();
     ctx.shadowColor = isDarkTheme() ? "rgba(0,0,0,0.6)" : "rgba(15,23,42,0.28)";
     ctx.shadowBlur = 8 * vs; ctx.shadowOffsetY = 2 * vs;
-    drawTruckIcon(ctx, cx2, cy2, W, color, col.iconLine, col.wheel);
+    if (vanSprite.naturalWidth) ctx.drawImage(vanSprite, cx2 - W / 2, cy2 - H / 2, W, H);
+    else drawTruckIcon(ctx, cx2, cy2, W, color, col.iconLine, col.wheel);
     ctx.restore();
     const load = st ? truckLoad(st, simTime) : 0;
     const label = t.id + "  " + load + "/" + t.capacity;
     ctx.font = "bold " + Math.round(11 * vs) + "px sans-serif"; ctx.textAlign = "center";
-    const lw = ctx.measureText(label).width + 12 * vs, ly = cy2 + th * 0.62 + 11 * vs;
-    ctx.fillStyle = col.surface; ctx.globalAlpha = 0.94;
-    roundRectPath(ctx, cx2 - lw / 2, ly - 10 * vs, lw, 16 * vs, 5 * vs); ctx.fill(); ctx.globalAlpha = 1;
-    ctx.fillStyle = color; ctx.fillText(label, cx2, ly + 2 * vs);
+    const lw = ctx.measureText(label).width + 24 * vs, ly = cy2 + H / 2 + 12 * vs;
+    ctx.fillStyle = col.surface;
+    roundRectPath(ctx, cx2 - lw / 2, ly - 10 * vs, lw, 16 * vs, 5 * vs); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(cx2 - lw / 2 + 8 * vs, ly - 2 * vs, 3 * vs, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col.text; ctx.fillText(label, cx2 + 5 * vs, ly + 2 * vs);
   });
 
   // action highlight: appears exactly when a van reaches a station and services it.
@@ -926,8 +982,93 @@ function draw() {
 
 /* ------------------------------ UI ------------------------------ */
 function fmt(v, d) { return Number(v).toFixed(d); }
+
+function closureLabel(event) {
+  const closed = new Set(event.edge_ids);
+  const labels = [];
+  for (const pair of ROADPAIRS) {
+    const edges = pair.ids.filter(id => closed.has(id)).map(id => EDGES[id]);
+    if (!edges.length) continue;
+    if (edges.some(e => e.from === pair.a) && edges.some(e => e.from === pair.b)) {
+      labels.push(pair.a + " ↔ " + pair.b);
+    } else {
+      labels.push(edges[0].from + " → " + edges[0].to);
+    }
+  }
+  return labels.length ? "Closed " + labels.join(", ") : "Road closed";
+}
+
+function updateEventSummary() {
+  const summary = byId("event-summary");
+  if (!simResult.ok) { summary.textContent = ""; return; }
+  const m = simResult.metrics;
+  const previous = previousClosureMetrics;
+  const change = (key, digits) => {
+    const current = fmt(m[key], digits);
+    if (!previous) return current;
+    const before = fmt(previous[key], digits);
+    return before === current ? current : before + " → " + current;
+  };
+  summary.textContent = change("distance_km", 2) + " km · " + change("makespan_minutes", 1) +
+    " min · " + (m.complete ? "Complete" : m.unmet_target + " unmet");
+}
+
+function rebuildEventTimeline() {
+  const list = byId("event-list");
+  const events = effectiveEvents
+    .filter(e => Number.isFinite(e?.at_minute) && Array.isArray(e.edge_ids))
+    .map(e => ({ minute: e.at_minute, label: closureLabel(e) }));
+  for (const route of Object.values(simResult.states)) {
+    for (const reroute of route.reroutes) {
+      events.push({ minute: reroute.at_minute, label: route.truck_id + " rerouted at " + reroute.node_id });
+    }
+  }
+  events.sort((a, b) => a.minute - b.minute);
+  currentTimelineIndex = -1;
+  list.replaceChildren();
+  for (const event of events) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary";
+    button.title = event.label;
+    const time = document.createElement("time");
+    time.textContent = fmt(event.minute, 2) + " min";
+    time.dateTime = "PT" + event.minute * 60 + "S";
+    button.append(time, event.label);
+    button.onclick = () => {
+      if (button.getAttribute("aria-disabled") === "true") return;
+      pausePlayback();
+      simTime = prevSimTime = event.minute;
+      activeActions = [];
+      updateUI();
+      draw();
+    };
+    event.button = button;
+    item.append(button);
+    list.append(item);
+  }
+  timelineEntries = events;
+  byId("event-empty").hidden = events.length > 0;
+  updateEventSummary();
+}
+
+function updateEventPosition() {
+  let index = -1;
+  while (index + 1 < timelineEntries.length && timelineEntries[index + 1].minute <= simTime + 1e-9) index++;
+  if (index === currentTimelineIndex) return;
+  timelineEntries[currentTimelineIndex]?.button.removeAttribute("aria-current");
+  currentTimelineIndex = index;
+  if (index < 0) return;
+  const button = timelineEntries[index].button;
+  const list = byId("event-list");
+  button.setAttribute("aria-current", "step");
+  list.scrollLeft = clamp(list.scrollLeft, button.offsetLeft + button.offsetWidth - list.clientWidth, button.offsetLeft);
+}
+
 function updateUI() {
   document.getElementById("lbl-time").textContent = fmt(simTime, 1);
+  updateEventPosition();
   const m = simResult.ok ? simResult.metrics : null;
 
   if (m) {
@@ -1142,6 +1283,9 @@ function refreshControls() {
     "btn-reset": busy || !simResult.ok,
   };
   Object.entries(disabled).forEach(([id, value]) => byId(id).setAttribute("aria-disabled", String(value)));
+  for (const {minute, button} of timelineEntries) {
+    button.setAttribute("aria-disabled", String(busy || !simResult.ok || minute > simResult.metrics.makespan_minutes));
+  }
 }
 
 async function withBusy(progress, action) {
@@ -1151,13 +1295,15 @@ async function withBusy(progress, action) {
   pausePlayback();
   refreshControls();
   showError("");
-  announce(progress);
+  announce("");
+  byId("operation").textContent = progress;
   try {
     await action();
   } catch (error) {
     announce("");
     showError(error.message);
   } finally {
+    byId("operation").textContent = "";
     busy = false;
     refreshControls();
     if (focused && document.activeElement === document.body) focused.focus();
@@ -1171,6 +1317,7 @@ function loadCase(data) {
   baseCase = caseData = data;
   solutionData = serverEvaluation = solvedWith = null;
   addedEvents = [];
+  previousClosureMetrics = null;
   rerouteLog = [];
   solutionName = rerouteName = "—";
   view = {scale: 1, panX: 0, panY: 0};
@@ -1199,6 +1346,7 @@ function resultStatus(notes = "") {
 
 async function solve(data, options, time = 0) {
   const run = await request("/api/solve", {case: data, ...options});
+  previousClosureMetrics = null;
   caseData = data;
   solutionData = run.solution;
   serverEvaluation = run.evaluation;
@@ -1219,6 +1367,7 @@ async function applySolution(data, solution, name, time = 0) {
     const checked = evaluateV2(data, solution, data.events);
     if (!checked.ok) throw new Error(checked.error);
   }
+  previousClosureMetrics = null;
   caseData = data;
   solutionData = solution;
   solutionName = name;
@@ -1230,10 +1379,13 @@ async function applySolution(data, solution, name, time = 0) {
 }
 
 async function setClosures(nextEvents, time) {
+  const previous = nextEvents.length > addedEvents.length && simResult.ok ? simResult.metrics : null;
   const next = {...baseCase, events: [...baseCase.events, ...nextEvents]};
   if (solvedWith) await solve(next, solvedWith, time);
   else await applySolution(next, solutionData, solutionName, time);
   addedEvents = nextEvents;
+  previousClosureMetrics = previous;
+  updateEventSummary();
   byId("fleet-results").replaceChildren();
 }
 
@@ -1342,6 +1494,7 @@ async function boot() {
       }
       select.value = "edge_closure_detour";
       loadCase(await request("/api/cases/" + select.value));
+      byId("operation").textContent = "Solving " + caseData.id + "…";
       await solve(caseData, choices());
     });
   } else {
