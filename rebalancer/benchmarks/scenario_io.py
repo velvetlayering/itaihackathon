@@ -23,4 +23,5 @@ def load_scenario(path: str | Path) -> Scenario:
 
 @lru_cache(maxsize=32)
 def load_case(case_id: str) -> Scenario:
+    # PB-21: Callers share a mutable scenario, including the original case dictionary.
     return load_scenario(official.case_path(case_id))
