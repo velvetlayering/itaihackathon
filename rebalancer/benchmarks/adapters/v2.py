@@ -57,6 +57,7 @@ def parse(raw: dict[str, Any]) -> Scenario:
         current={s["node_id"]: s["available"] for s in stations},
         target={s["node_id"]: s["target"] for s in stations},
         vans=[
+            # PB-06: A capacity of 10.0 passes case validation and can yield float pickups.
             VanSpec(truck["id"], truck["start_node_id"], truck["capacity"])
             for truck in raw["trucks"]
         ],
