@@ -118,6 +118,7 @@ def _benchmark(args: argparse.Namespace) -> None:
                                for method, name in BASELINES.items()]),
             report.run_report(min((result.best for result in methods), key=lambda run: run.totals.key)),
         ]
+    # PB-20: A single selected case overwrites the shared report.
     _save("shared_selected.md", "\n\n".join(parts) + "\n")
 
 
