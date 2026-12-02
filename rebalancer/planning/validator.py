@@ -76,6 +76,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
         if route.legs and clock > problem.horizon_min + _EPS:
             errors.append(f"{van.id}: finishes after the deadline")
 
+    # PB-09: A van ID can overwrite a station node's leftover in this union.
     actual = {zone: amount for zone, amount in left.items() if amount} | stuck
     reported: dict[str, int] = {}
     for item in plan.unserved:
