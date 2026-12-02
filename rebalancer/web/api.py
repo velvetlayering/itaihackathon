@@ -61,6 +61,7 @@ def solve_case(request: SolveRequest) -> dict[str, Any]:
 
 @app.post("/api/evaluate")
 def evaluate_solution(request: EvaluateRequest) -> dict[str, Any]:
+    # PB-11: The planner adapter rejects co-located stations before official replay.
     scenario = _scenario(request.case)
     try:
         return official.evaluate(scenario, request.solution)
