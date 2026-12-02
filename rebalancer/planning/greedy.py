@@ -58,6 +58,7 @@ def pair_zones(
         for target in served
         if left[target] < 0 and problem.reachable(source, target)
     )
+    # PB-01: Greedy pairing can strand reachable demand on a directed graph.
     for _, source, target in pairs:
         while left[source] > 0 and left[target] < 0:
             qty = min(left[source], -left[target], max_qty)
