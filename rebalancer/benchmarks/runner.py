@@ -28,6 +28,7 @@ class RunTotals:
 
     @property
     def key(self) -> tuple[bool, int, float, float]:
+        # PB-19: The planner rounds distance to metres, so the two rankings can differ.
         return (not self.complete, self.missing, round(self.km, 6), round(self.makespan_min, 6))
 
 
