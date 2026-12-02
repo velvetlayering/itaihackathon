@@ -103,7 +103,7 @@ def _plan(args: argparse.Namespace) -> None:
 def _benchmark(args: argparse.Namespace) -> None:
     parts = [
         "# Selected benchmark v2 cases",
-        f"Effort {args.effort}. Up to {args.seeds} seeds per solver. "
+        f"Effort {args.effort}. Seeds per solver: up to {args.seeds}. "
         "The reference Greedy uses the evaluator's routing.",
     ]
     for case_id in args.cases or SELECTED_CASES:

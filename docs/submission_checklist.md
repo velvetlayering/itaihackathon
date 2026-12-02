@@ -13,6 +13,7 @@ is 3 December 2026, 08:50.
 - [ ] `python -m pytest` passes.
 - [ ] `python -m unittest discover -s benchmarks -p "test_*.py"` passes. It also checks that the
       benchmark files did not change.
+- [ ] The v2 closure demo shows 4.90 km, 8.00 min and a reroute on both laptops.
 - [ ] The repository is still **private**. Open its link without signing in: GitHub must show a
       404 page.
 - [ ] The PDF contains the link to the repository.
