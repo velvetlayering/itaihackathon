@@ -92,7 +92,7 @@
   #map-footer { position: relative; display: flex; align-items: flex-end; gap: 12px; padding: 4px 14px 14px; }
   #viewctl { display: flex; gap: 6px; flex: none; }
   #viewctl button { width:38px; height:38px; padding:0; border-radius:10px; font-size:16px; font-weight:800; }
-  #btn-show-ui { display: none; }
+  #btn-show-ui, body:not(.focus) #btn-restart-demo { display: none; }
   body.focus :is(.skip, #sidebar, #topbar .brand, #topbar .case-detail, #btn-focus) { display: none; }
   body.focus #btn-show-ui { display: inline-block; }
   #map-feedback { position: fixed; inset: 14px 12px auto; z-index: 30; margin-inline: auto;
@@ -113,6 +113,14 @@
   .event-heading h2 { font-size: 13px; }
   #event-summary { color: var(--text-soft); font-size: 12px; font-weight: 700;
     font-variant-numeric: tabular-nums; }
+  #delivery-status { display: flex; align-items: center; gap: 8px; margin-top: 4px;
+    color: var(--text-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #delivery-count { color: var(--text); }
+  #delivery-progress { appearance: none; width: min(100px, 30%); height: 6px; border: 0;
+    border-radius: 4px; overflow: hidden; background: var(--accent-soft); accent-color: var(--accent); }
+  #delivery-progress::-webkit-progress-bar { background: var(--accent-soft); }
+  #delivery-progress::-webkit-progress-value { background: var(--action-fill); }
+  #delivery-progress::-moz-progress-bar { background: var(--action-fill); }
   #event-list { position: relative; display: flex; gap: 6px; overflow-x: auto; list-style: none;
     scrollbar-width: thin; }
   #event-list:not(:empty) { padding: 5px 3px 3px; }
@@ -129,6 +137,7 @@
   #btn-clear-selection { padding-inline: 10px; }
   #route-comparison { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-top: 5px;
     color: var(--text-soft); font-size: 11px; }
+  #route-comparison span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #route-comparison span::before { content: ""; display: inline-block; width: 15px;
     margin-right: 5px; vertical-align: middle; border-top: 2px solid var(--accent); }
   #route-comparison #comparison-previous::before { border-top: 2px dashed var(--text); }
@@ -240,6 +249,7 @@
     <h1 class="brand"><span class="dot" aria-hidden="true"></span>Scooter Rebalancer</h1>
     <button id="btn-play">▶ Start</button>
     <button id="btn-reset" class="secondary">↺ Reset</button>
+    <button id="btn-restart-demo" class="secondary" hidden>Restart demo</button>
     <div class="badge case-detail">Case: <b id="lbl-case">—</b></div>
     <div class="badge case-detail">Solution: <b id="lbl-solution">—</b></div>
     <div class="badge case-detail">Reroutes: <b id="lbl-reroutes">—</b></div>
@@ -287,6 +297,10 @@
       <div class="event-heading">
         <h2 id="event-title">Road events</h2>
         <div id="event-summary"></div>
+      </div>
+      <div id="delivery-status" hidden>
+        <span>Delivered <strong id="delivery-count"></strong></span>
+        <progress id="delivery-progress" aria-label="Scooters delivered to station targets" max="1" value="0"></progress>
       </div>
       <ol id="event-list"></ol>
       <div id="route-comparison" hidden>
@@ -348,7 +362,7 @@
     <div class="metric-grid">
       <div class="metric">
         <div class="val" id="m-complete" style="color:var(--green)">—</div>
-        <div class="lbl">Complete</div>
+        <div class="lbl">Plan complete</div>
         <div class="sub" id="m-complete-sub"></div>
       </div>
       <div class="metric">
@@ -621,6 +635,7 @@ function evaluateV2(c, solution, events) {
 
 /* ------------------------------ state ------------------------------ */
 const hosted = location.protocol !== "file:";
+const LIVE_DEMO_CASE = "edge_single_transfer";
 const PRESTART_CLOSURE_MIN = 0.001; // v2 requires closure times to be positive.
 let baseCase = null;
 let caseData = null;
@@ -641,6 +656,7 @@ let rerouteName = "—";
 let simResult = { ok: false, error: "not built", states: {} };
 let effectiveEvents = [];
 let stationTimeline = dict();
+let deliveryTarget = 0;
 let simTime = 0, isRunning = false, lastTs = null;
 let prevSimTime = -0.001, activeActions = [];
 let themeMode = "auto", currentTheme = "light";
@@ -656,7 +672,12 @@ const scooterSprite = byId("scooter-sprite");
 /* ------------------------------ build / simulate ------------------------------ */
 function buildTimelines() {
   stationTimeline = dict();
-  ((caseData && caseData.stations) || []).forEach(s => { stationTimeline[s.id] = []; });
+  const stations = caseData.stations;
+  deliveryTarget = 0;
+  for (const station of stations) {
+    stationTimeline[station.id] = [];
+    deliveryTarget += Math.max(0, station.target - station.available);
+  }
   if (!simResult.ok) return;
   Object.values(simResult.states).forEach(st => {
     st.visits.forEach(v => {
@@ -665,10 +686,9 @@ function buildTimelines() {
   });
   Object.values(stationTimeline).forEach(arr => arr.sort((a, b) => a.at - b.at));
 }
-function stationInitial(sid) { const s = ((caseData && caseData.stations) || []).find(x => x.id === sid); return s ? s.available : 0; }
-function liveAvailable(sid, t) {
-  let v = stationInitial(sid);
-  const arr = stationTimeline[sid] || [];
+function liveAvailable(station, t) {
+  let v = station.available;
+  const arr = stationTimeline[station.id] || [];
   for (let i = 0; i < arr.length; i++) { if (arr[i].at <= t + 1e-9) v += arr[i].delta; else break; }
   return v;
 }
@@ -777,6 +797,9 @@ function getTransform() {
   } };
 }
 function baseRadius() { return clamp(52 / Math.sqrt(Math.max(1, Object.keys(NODES).length)), 6, 16); }
+function stationMarkerRadius(radius) {
+  return radius >= 11 && scooterSprite.naturalWidth ? radius * 1.65 : radius;
+}
 
 function drawScooterIcon(c, cx, cy, s, color) {
   c.strokeStyle = color; c.lineWidth = Math.max(1.3, s * 0.16); c.lineCap = "round"; c.lineJoin = "round";
@@ -829,6 +852,36 @@ function drawRouteComparison(toPx, scale, colors) {
   ctx.restore();
 }
 
+function drawComparisonLabels(toPx, radius, scale, colors) {
+  if (!activeRouteComparison) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const fontSize = clamp(13 * scale, 11, 18);
+  const height = fontSize + 7;
+  ctx.save();
+  ctx.font = "700 " + fontSize + "px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const id of activeRouteComparison.nodes) {
+    const node = NODES[id];
+    const p = toPx(node.x_km, node.y_km);
+    if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) continue;
+    const width = Math.min(w - 8, ctx.measureText(id).width + 10);
+    if (width <= 0 || h < height + 8) continue;
+    const markerRadius = STATION_BY_NODE[id] ? stationMarkerRadius(radius) : radius;
+    const x = clamp(p.x + markerRadius + 9, 4, w - width - 4);
+    const y = clamp(p.y - height / 2, 4, h - height - 4);
+    ctx.fillStyle = colors.surface;
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, x, y, width, height, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = colors.text;
+    ctx.fillText(id, x + width / 2, y + height / 2, width - 6);
+  }
+  ctx.restore();
+}
+
 function drawInner() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.clearRect(0, 0, w, h);
@@ -838,6 +891,7 @@ function drawInner() {
   const tr = getTransform();
   const toPx = tr.toPx;
   const vs = view.scale, R = baseRadius() * vs;
+  const stationRadius = stationMarkerRadius(R);
   const closed = closedAt(simTime);
   if (simTime < PRESTART_CLOSURE_MIN) {
     for (const event of addedEvents) {
@@ -923,17 +977,17 @@ function drawInner() {
   ((caseData && caseData.stations) || []).forEach(s => {
     const node = NODES[s.node_id]; if (!node) return;
     const p = toPx(node.x_km, node.y_km);
-    const avail = liveAvailable(s.id, simTime);
+    const avail = liveAvailable(s, simTime);
     const diff = avail - s.target;
     let ring = STATUS.green; if (diff > 0) ring = STATUS.blue; else if (diff < 0) ring = STATUS.red;
     ctx.save();
     ctx.shadowColor = isDarkTheme() ? "rgba(0,0,0,0.55)" : "rgba(15,23,42,0.22)";
     ctx.shadowBlur = 10 * vs; ctx.shadowOffsetY = 2 * vs;
-    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fillStyle = col.nodeFill; ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x, p.y, stationRadius, 0, Math.PI * 2); ctx.fillStyle = col.nodeFill; ctx.fill();
     ctx.restore();
-    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.lineWidth = 4.5 * vs; ctx.strokeStyle = ring; ctx.stroke();
-    if (R >= 11 && scooterSprite.naturalWidth) {
-      const scale = R * 1.62 / Math.max(scooterSprite.naturalWidth, scooterSprite.naturalHeight);
+    ctx.beginPath(); ctx.arc(p.x, p.y, stationRadius, 0, Math.PI * 2); ctx.lineWidth = 4.5 * vs; ctx.strokeStyle = ring; ctx.stroke();
+    if (stationRadius > R) {
+      const scale = stationRadius * 1.75 / Math.max(scooterSprite.naturalWidth, scooterSprite.naturalHeight);
       const w = scooterSprite.naturalWidth * scale, h = scooterSprite.naturalHeight * scale;
       ctx.drawImage(scooterSprite, p.x - w / 2, p.y - h / 2, w, h);
     } else if (R >= 11) {
@@ -992,7 +1046,7 @@ function drawInner() {
     const p = toPx(node.x_km, node.y_km);
     const k = Math.max(0, 1 - (nowMs - a.start) / ACTION_MS);
     const color = truckColor(a.i);
-    const rad = R + (10 + 16 * k) * vs;
+    const rad = stationRadius + (10 + 16 * k) * vs;
     ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
     ctx.strokeStyle = color; ctx.lineWidth = (2 + 3 * k) * vs;
     ctx.globalAlpha = 0.25 + 0.65 * k; ctx.stroke(); ctx.globalAlpha = 1;
@@ -1000,7 +1054,7 @@ function drawInner() {
     ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     const act = a.pickup ? "+" + a.pickup : "−" + a.drop;
     ctx.fillStyle = color; ctx.font = "bold " + Math.round(13 * vs) + "px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(act, p.x, p.y - R - 14 * vs);
+    ctx.fillText(act, p.x, p.y - stationRadius - 14 * vs);
   });
 
   // reroute markers
@@ -1016,6 +1070,8 @@ function drawInner() {
     });
   });
 
+  drawComparisonLabels(toPx, R, vs, col);
+
   // hover tooltip
   if (mouse.node && NODES[mouse.node]) {
     const n = NODES[mouse.node];
@@ -1024,8 +1080,8 @@ function drawInner() {
     const s = STATION_BY_NODE[n.id];
     if (s) {
       lines = [s.id + "  ·  " + (s.kind || "station"), "node: " + n.id,
-        "available: " + liveAvailable(s.id, simTime), "target: " + s.target,
-        "balance: " + (liveAvailable(s.id, simTime) - s.target)];
+        "available: " + liveAvailable(s, simTime), "target: " + s.target,
+        "balance: " + (liveAvailable(s, simTime) - s.target)];
     } else {
       lines = [n.id, "Intersection — node without a parking station"];
     }
@@ -1083,7 +1139,23 @@ function updateEventSummary() {
     return before === current ? current : before + " → " + current;
   };
   summary.textContent = change("distance_km", 2) + " km · " + change("makespan_minutes", 1) +
-    " min · " + (m.complete ? "Complete" : m.unmet_target + " unmet");
+    " min · " + (m.complete ? "Plan verified" : "Plan incomplete · " + m.unmet_target + " unmet");
+}
+
+function updateDeliveryProgress() {
+  const status = byId("delivery-status");
+  const visible = simResult.ok && deliveryTarget > 0;
+  status.hidden = !visible;
+  if (!visible) return;
+  const remaining = caseData.stations.reduce((unmet, station) =>
+    unmet + Math.max(0, station.target - liveAvailable(station, simTime)), 0);
+  const delivered = clamp(deliveryTarget - remaining, 0, deliveryTarget);
+  const progress = byId("delivery-progress");
+  if (progress.max !== deliveryTarget) progress.max = deliveryTarget;
+  if (progress.value !== delivered) progress.value = delivered;
+  const count = byId("delivery-count");
+  const label = delivered + "/" + deliveryTarget;
+  if (count.textContent !== label) count.textContent = label;
 }
 
 function rebuildEventTimeline() {
@@ -1128,6 +1200,20 @@ function rebuildEventTimeline() {
   updateEventSummary();
 }
 
+function formatRoadPath(edgeIds) {
+  const paths = [];
+  let path;
+  for (const id of edgeIds) {
+    const {from, to} = EDGES[id];
+    if (!path || path.at(-1) !== from) {
+      path = [from];
+      paths.push(path);
+    }
+    path.push(to);
+  }
+  return paths.map(nodes => nodes.join(" → ")).join(" / ");
+}
+
 function selectTimelineEvent(index) {
   selectedTimelineIndex = index;
   const event = timelineEntries[index];
@@ -1142,10 +1228,15 @@ function selectTimelineEvent(index) {
   }
   const previous = [...before].filter(id => !after.has(id));
   const detour = [...after].filter(id => !before.has(id));
-  activeRouteComparison = previous.length || detour.length ? {previous, detour} : null;
+  const nodes = [...new Set([...previous, ...detour].flatMap(id => [EDGES[id].from, EDGES[id].to]))];
+  activeRouteComparison = nodes.length ? {previous, detour, nodes} : null;
   byId("route-comparison").hidden = !activeRouteComparison;
-  byId("comparison-previous").hidden = !previous.length;
-  byId("comparison-detour").hidden = !detour.length;
+  const previousLabel = byId("comparison-previous");
+  const detourLabel = byId("comparison-detour");
+  previousLabel.hidden = !previous.length;
+  detourLabel.hidden = !detour.length;
+  previousLabel.title = previousLabel.textContent = "Previous route · " + formatRoadPath(previous);
+  detourLabel.title = detourLabel.textContent = "New detour · " + formatRoadPath(detour);
 }
 
 function updateEventPosition() {
@@ -1167,6 +1258,7 @@ function updateUI() {
   document.getElementById("lbl-time").textContent = fmt(simTime, 1);
   updateEventPosition();
   updateRoadSelection();
+  updateDeliveryProgress();
   const m = simResult.ok ? simResult.metrics : null;
 
   if (m) {
@@ -1344,12 +1436,13 @@ canvas.addEventListener("mousemove", (e) => {
   const rect = canvas.getBoundingClientRect();
   mouse.x = e.clientX - rect.left; mouse.y = e.clientY - rect.top;
   const toPx = getTransform().toPx;
-  const R = baseRadius() * view.scale + 6;
-  let nearest = null, nd = R + 8;
+  const radius = baseRadius() * view.scale;
+  let nearest = null, nd = Infinity;
   Object.values(NODES).forEach(n => {
     const p = toPx(n.x_km, n.y_km);
     const d = Math.hypot(mouse.x - p.x, mouse.y - p.y);
-    if (d < nd) { nd = d; nearest = n.id; }
+    const markerRadius = STATION_BY_NODE[n.id] ? stationMarkerRadius(radius) : radius;
+    if (d < nd && d < markerRadius + 14) { nd = d; nearest = n.id; }
   });
   mouse.node = nearest;
 });
@@ -1375,6 +1468,15 @@ byId("btn-play").onclick = () => {
   byId("btn-play").textContent = "⏸ Pause";
 };
 byId("btn-reset").onclick = () => { if (!busy && simResult.ok) initSim(); };
+byId("btn-restart-demo").onclick = () => {
+  if (busy || !simResult.ok) return;
+  if (addedEvents.length) {
+    withBusy("Restarting live demo…", () => setClosures([], 0));
+  } else {
+    initSim();
+    selectRoad(-1);
+  }
+};
 byId("sel-theme").onchange = e => { themeMode = e.target.value; applyTheme(); };
 byId("vc-in").onclick = () => zoomAt(1.25, canvas.clientWidth / 2, canvas.clientHeight / 2);
 byId("vc-out").onclick = () => zoomAt(1 / 1.25, canvas.clientWidth / 2, canvas.clientHeight / 2);
@@ -1410,7 +1512,10 @@ function refreshControls() {
     "btn-clear-roads": busy || !addedEvents.length,
     "btn-play": busy || !simResult.ok || simResult.metrics.makespan_minutes <= 0,
     "btn-reset": busy || !simResult.ok,
+    "btn-restart-demo": busy || !simResult.ok,
   };
+  byId("btn-restart-demo").hidden = !(baseCase?.id === LIVE_DEMO_CASE &&
+    solvedWith?.algorithm === "greedy" && solvedWith.seed === 1);
   Object.entries(disabled).forEach(([id, value]) => byId(id).setAttribute("aria-disabled", String(value)));
   updateRoadSelection();
   for (const {minute, button} of timelineEntries) {
@@ -1470,7 +1575,7 @@ function choices() {
 
 function resultStatus(notes = "") {
   const m = simResult.metrics;
-  const completeness = m.complete ? "Complete" : "Incomplete (" + m.unmet_target + " unmet)";
+  const completeness = m.complete ? "Plan verified" : "Plan incomplete (" + m.unmet_target + " unmet)";
   announce(completeness + ". " + fmt(m.distance_km, 2) + " km, " +
     fmt(m.makespan_minutes, 2) + " min. " + m.reroute_count + " reroutes." + notes);
 }
@@ -1558,7 +1663,7 @@ byId("btn-solve").onclick = () => {
   if (caseData) withBusy("Solving " + caseData.id + "…", () => solve(caseData, choices()));
 };
 byId("btn-demo").onclick = () => withBusy("Loading live demo…", async () => {
-  const id = "edge_single_transfer";
+  const id = LIVE_DEMO_CASE;
   const data = await request("/api/cases/" + id);
   byId("sel-case").value = id;
   byId("sel-algorithm").value = "greedy";
