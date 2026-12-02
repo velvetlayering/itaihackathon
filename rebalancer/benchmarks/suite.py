@@ -38,6 +38,7 @@ def run_case(task: tuple[str, int, float]) -> list[dict[str, Any]]:
     case_id, seed, effort = task
     scenario = load_case(case_id)
     problem = problem_from_scenario(scenario)
+    # PB-14: Generated cases retain graph connectivity and usually have generous deadlines.
     entry = official.case_index()[case_id]
     rows = []
     for method in METHODS:
