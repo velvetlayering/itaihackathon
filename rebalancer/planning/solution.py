@@ -106,6 +106,7 @@ def evaluate_route(
             if job.source is None:
                 if job.van != van_index:
                     return None
+            # PB-07: A repeated drop still passes the pickup check and may make load negative.
             elif -token not in picked:
                 return None  # drop-off before pickup
         if zone != stop:
