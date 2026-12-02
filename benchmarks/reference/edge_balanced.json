@@ -3,9 +3,10 @@
     "routes": []
   },
   "expected": {
-    "unmet_target": 0,
-    "uncollected": 0,
+    "makespan_minutes": 0,
     "distance_km": 0,
-    "score": 0
+    "unmet_target": 0,
+    "reroute_count": 0,
+    "complete": true
   }
 }

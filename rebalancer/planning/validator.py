@@ -17,8 +17,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
     """Return a list of problems found. An empty list means the plan is valid."""
     errors: list[str] = []
     city, conditions = problem.paths.city, problem.paths.conditions
-    depot = problem.depot
-    left, left_low = dict(problem.imbalance), dict(problem.collect)
+    left = dict(problem.imbalance)
     vans = {van.id: van for van in problem.vans}
     stuck: dict[str, int] = {}
 
@@ -27,8 +26,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
 
     for route in plan.routes:
         van = vans[route.van_id]
-        node, clock, km = van.node, van.ready_min, 0.0
-        charged, low = van.load, van.low
+        node, clock, load, km = van.node, van.ready_min, van.load, 0.0
         for number, leg in enumerate(route.legs, start=1):
             where = f"{van.id}, stop {number} ({leg.stop.zone})"
             nodes, road_ids = leg.path.nodes, leg.path.road_ids
@@ -48,58 +46,38 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
             clock += minutes
             if abs(clock - leg.arrive_min) > _EPS:
                 errors.append(f"{where}: wrong arrival time")
-            stop = leg.stop
-            if stop.zone != depot:
-                clock += problem.service_min
-            clock += (abs(stop.delta) + abs(stop.collect)) * problem.service_per_scooter_min
+            clock += problem.service_min
             if abs(clock - leg.finish_min) > _EPS:
                 errors.append(f"{where}: wrong finish time")
 
-            node = stop.zone
-            if node == depot:
-                if (stop.delta, stop.collect) != (-charged, -low):
-                    errors.append(f"{where}: a van must unload everything at the depot")
-                charged = low = 0
-            else:
-                charged += stop.delta
-                low += stop.collect
-                if not stop.delta and not stop.collect:
-                    errors.append(f"{where}: the stop moves nothing")
-                before = left.get(node, 0)
-                after = before - stop.delta
-                if stop.delta and (before * stop.delta <= 0 or before * after < 0):
-                    errors.append(f"{where}: moves more scooters than the zone needs")
-                left[node] = after
-                if not 0 <= stop.collect <= left_low.get(node, 0):
-                    errors.append(f"{where}: collects more scooters than required")
-                left_low[node] = left_low.get(node, 0) - stop.collect
-            if charged < 0 or low < 0 or charged + low > van.capacity:
-                errors.append(f"{where}: load {charged} + {low} breaks 0-{van.capacity}")
-            if charged + low != leg.load_after:
+            load += leg.stop.delta
+            if leg.stop.delta == 0:
+                errors.append(f"{where}: the stop moves nothing")
+            if not 0 <= load <= van.capacity:
+                errors.append(f"{where}: load {load} is outside 0-{van.capacity}")
+            if load != leg.load_after:
                 errors.append(f"{where}: wrong load after the stop")
 
-        if charged + low:
-            stuck[van.id] = charged + low
-        if depot is not None and node != depot and problem.reachable(node, depot):
-            errors.append(f"{van.id}: does not return to the depot")
-        # A van without tasks may only drive home, and that is always allowed.
-        has_tasks = any(leg.stop.zone != depot for leg in route.legs)
-        if has_tasks and km > van.max_km + _EPS:
-            errors.append(f"{van.id}: drives farther than allowed")
-        if has_tasks and clock > min(problem.horizon_min, van.limit_min) + _EPS:
-            errors.append(f"{van.id}: finishes after the deadline")
+            before = left.get(leg.stop.zone, 0)
+            after = before - leg.stop.delta
+            if before * leg.stop.delta <= 0 or before * after < 0:
+                errors.append(f"{where}: moves more scooters than the zone needs")
+            left[leg.stop.zone] = after
+            node = leg.stop.zone
+
+        if load:
+            stuck[van.id] = load
         if abs(km - route.km) > _EPS:
             errors.append(f"{van.id}: wrong route distance")
         if abs(clock - route.finish_min) > _EPS:
             errors.append(f"{van.id}: wrong finish time")
+        if route.legs and clock > problem.horizon_min + _EPS:
+            errors.append(f"{van.id}: finishes after the deadline")
 
-    actual = {(zone, False): amount for zone, amount in left.items() if amount}
-    actual |= {(zone, True): amount for zone, amount in left_low.items() if amount}
-    actual |= {(van_id, False): amount for van_id, amount in stuck.items()}
-    reported: dict[tuple[str, bool], int] = {}
+    actual = {zone: amount for zone, amount in left.items() if amount} | stuck
+    reported: dict[str, int] = {}
     for item in plan.unserved:
-        key = (item.place, item.low_battery)
-        reported[key] = reported.get(key, 0) + item.amount
+        reported[item.place] = reported.get(item.place, 0) + item.amount
     if actual != reported:
         errors.append(f"Reported leftovers {reported} differ from actual ones {actual}")
     return errors
