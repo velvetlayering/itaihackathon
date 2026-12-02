@@ -676,9 +676,8 @@ function truckActiveIndex(st, t) { for (let i = 0; i < st.visits.length; i++) if
 /* ------------------------------ rendering ------------------------------ */
 function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
-  const w = canvas.parentElement.clientWidth, h = canvas.parentElement.clientHeight;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
   canvas.width = Math.max(1, Math.floor(w * dpr)); canvas.height = Math.max(1, Math.floor(h * dpr));
-  canvas.style.width = w + "px"; canvas.style.height = h + "px";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 function getTransform() {
@@ -688,10 +687,10 @@ function getTransform() {
   pts.forEach(p => { minX = Math.min(minX, p.x_km); maxX = Math.max(maxX, p.x_km); minY = Math.min(minY, p.y_km); maxY = Math.max(maxY, p.y_km); });
   if (!isFinite(minX)) { minX = 0; maxX = 1; minY = 0; maxY = 1; }
   const spanX = Math.max(1e-3, maxX - minX), spanY = Math.max(1e-3, maxY - minY);
-  const padX = 90, padTop = 100, padBot = 70;
-  const availW = Math.max(50, w - padX * 2), availH = Math.max(50, h - padTop - padBot);
+  const padX = Math.min(90, w * 0.13), padY = Math.min(85, h * 0.23);
+  const availW = Math.max(50, w - padX * 2), availH = Math.max(50, h - padY * 2);
   const base = Math.min(availW / spanX, availH / spanY);
-  const offsetX = padX + (availW - spanX * base) / 2, offsetY = padTop + (availH - spanY * base) / 2;
+  const offsetX = (w - spanX * base) / 2, offsetY = (h - spanY * base) / 2;
   const cx = w / 2, cy = h / 2, vs = view.scale;
   return { scale: base * vs, toPx: (x, y) => {
     const bx = offsetX + (x - minX) * base, by = h - (offsetY + (y - minY) * base);
@@ -820,7 +819,9 @@ function drawInner() {
   // trucks (always visible)
   ((caseData && caseData.trucks) || []).forEach((t, i) => {
     const st = simResult.states ? simResult.states[t.id] : null;
-    const pos = st ? truckSample(st, simTime) : (NODES[t.start_node_id] || { x_km: 0, y_km: 0 });
+    const start = NODES[t.start_node_id];
+    if (!st && !start) return;
+    const pos = st ? truckSample(st, simTime) : { x: start.x_km, y: start.y_km };
     const p = toPx(pos.x, pos.y);
     // truck rides exactly on the road centreline (no lateral offset)
     const W = Math.max(48, baseRadius() * 4.5) * vs, th = W * 0.62;
@@ -1319,6 +1320,7 @@ onImport("in-reroutes", (data, name) => {
   resultStatus();
 });
 
+new ResizeObserver(resizeCanvas).observe(canvas);
 window.addEventListener("resize", () => { resizeCanvas(); draw(); });
 
 async function boot() {
