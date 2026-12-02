@@ -112,6 +112,7 @@ def _check_replay(simulation: Simulation, result: dict[str, Any]) -> float:
         ):
             raise RuntimeError(f"{simulation.scenario.id}: replayed route differs for {van.id}")
         unexported_km += extra_km
+    # PB-18: The unexported driving time is checked and then discarded.
     return unexported_km
 
 
