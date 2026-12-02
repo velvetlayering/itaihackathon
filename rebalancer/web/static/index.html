@@ -553,6 +553,7 @@ function evaluateV2(c, solution, events) {
 
 /* ------------------------------ state ------------------------------ */
 const hosted = location.protocol !== "file:";
+const PRESTART_CLOSURE_MIN = 0.001; // v2 requires closure times to be positive.
 let baseCase = null;
 let caseData = null;
 let addedEvents = [];
@@ -732,6 +733,13 @@ function drawInner() {
   const toPx = tr.toPx;
   const vs = view.scale, R = baseRadius() * vs;
   const closed = closedAt(simTime);
+  if (simTime < PRESTART_CLOSURE_MIN) {
+    for (const event of addedEvents) {
+      if (event.at_minute === PRESTART_CLOSURE_MIN) {
+        for (const id of event.edge_ids) closed.add(id);
+      }
+    }
+  }
 
   // grid
   ctx.strokeStyle = col.grid; ctx.lineWidth = 1;
@@ -1231,7 +1239,7 @@ async function setClosures(nextEvents, time) {
 
 function closeRoad(pair) {
   if (!pair || !caseData || !solutionData || busy) return;
-  const at_minute = Math.max(simTime, 0.001);
+  const at_minute = Math.max(simTime, PRESTART_CLOSURE_MIN);
   const alreadyClosed = closedAt(at_minute);
   const edge_ids = pair.ids.filter(id => !alreadyClosed.has(id));
   if (!edge_ids.length) {
