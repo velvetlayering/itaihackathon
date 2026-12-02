@@ -115,6 +115,7 @@ def _check_replay(simulation: Simulation, result: dict[str, Any]) -> float:
 def run_baseline(scenario: Scenario, method: str) -> Run:
     started = perf_counter()
     solution = official.baseline_solution(scenario.official_case, method)
+    # PB-03: The reference Greedy can exceed the deadline and abort the batch.
     evaluation = official.evaluate(scenario, solution)
     reroutes = [
         {"truck_id": route["truck_id"], **entry}
