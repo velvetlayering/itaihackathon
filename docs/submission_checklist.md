@@ -1,32 +1,57 @@
 # Submission checklist
 
-The slides ask for a GitLab link. The team was told that **GitHub is also accepted**, so we submit
-this GitHub repository and do not move it.
+The course requirements below come from Week 14 lecture slides 15–19. The
+presentation and demo together take at most **10 minutes**, followed by **5
+minutes of questions**.
 
-The rule about access stays the same: **private until the deadline, public after it**. The deadline
-is 3 December 2026, 08:50.
+## Team registration · 2 December 2026
 
-## Before the deadline
+- [ ] By **19:00**, confirm that your team is in the combined team allocation
+  PDF posted to the Telegram chat. The list needs the team name and every
+  member's Innopolis University email. Teams have five members. A smaller
+  team is allowed only if no willing students are available to join.
+- [ ] Confirm who will submit the presentation, operate the demo, and change
+  repository visibility after the submission deadline.
 
-- [ ] The feature branch is merged into `main`.
-- [ ] A fresh clone of `main` starts with the commands from `README.md`.
-- [ ] `python -m pytest` passes.
-- [ ] `python -m unittest discover -s benchmarks -p "test_*.py"` passes. It also checks that the
-      benchmark files did not change.
-- [ ] The v2 closure demo shows 4.90 km, 8.00 min and a reroute on both laptops.
-- [ ] The repository is still **private**. Open its link without signing in: GitHub must show a
-      404 page.
-- [ ] The PDF contains the link to the repository.
-- [ ] The PDF has all required slides: responsibilities, algorithms, pros & cons, future work,
-      benchmark results, repository link, and extra functionality from other teams.
-- [ ] The slide about other teams names the team that created the benchmark.
-- [ ] One member submits `TeamName.PDF` to Moodle.
+## Submit to Moodle · 3 December 2026 before 08:50
 
-## After 08:50 on 3 December
+- [ ] Title slide has the team name and actual names. The responsibilities
+  slide lists all members, their contributions and any inactive members.
+- [ ] Include an algorithm explanation, benchmark results, **Pros & Cons**,
+  **Future Work**, and the link to the source repository.
+- [ ] Include a slide on external contributions with actual team names. It
+  credits the benchmark cases, reference baselines and evaluator, and credits
+  the original map and playback visualizer separately.
+- [ ] Report completeness, distance and longest van time. Put the case or
+  corpus, seed and effort next to the numbers. Label the reference Greedy as
+  *evaluator routing* when using its row.
+- [ ] Open the exported `TeamName.PDF`. Check the link, the slide order and the
+  readability of benchmark labels and units at presentation size.
+- [ ] One team member submits `TeamName.PDF` to Moodle by **08:50**.
 
-- [ ] The owner opens **Settings > General > Danger Zone > Change repository visibility** and makes
-      the repository **public**. Do it before the defenses start at 11:00.
-- [ ] Open the link in a private browser window without signing in.
+The slides say GitLab. The repository records that the team was told GitHub
+is also accepted. If using that approval, include the
+[project repository](https://github.com/velvetlayering/itaihackathon) in the
+submitted PDF.
 
-Everything in the repository becomes public, including the full commit history with the names and
-email addresses of the authors. Check this before you change the visibility.
+## Rehearse before the defense
+
+- [ ] Start `main` on the defense laptop using the [README](../README.md).
+  Run `python -m pytest` and
+  `python -m unittest discover -s benchmarks -p 'test_*.py'`.
+- [ ] Run the [live closure demo](defense_guide.md#live-demonstration).
+  `edge_single_transfer` changes from **2.00 km / 4.0 min** to
+  **3.40 km / 8.0 min** with one reroute and stays complete.
+- [ ] Save the backup case, solution and reroute log. Rehearse the scripted
+  `edge_closure_detour` case (**4.90 km / 8.0 min**, one reroute).
+- [ ] Have each member rehearse their contribution and one technical answer.
+  Check the speaker handoffs and leave time for the prototype demo.
+
+## Repository access and arrival · 3 December 2026
+
+- [ ] Keep the source repository **private until 08:50**.
+- [ ] After 08:50, the repository owner makes it **public**. Check before the
+  defense that a signed-out browser can open the same link as in the PDF.
+- [ ] By **10:30**, check the assigned queue and room. Defenses start at
+  **11:00**. Every member must attend in person unless officially excused
+  with proof from DoE.
