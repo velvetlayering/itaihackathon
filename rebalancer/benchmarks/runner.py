@@ -75,6 +75,7 @@ def run_plan(
     scenario: Scenario, algorithm: str, seed: int = 1, effort: float = 1.0,
     *, problem: PlanningProblem | None = None,
 ) -> Run:
+    # PB-12: Batch runs supply a prebuilt problem, so their times omit path preparation.
     started = perf_counter()
     if problem is None:
         problem = problem_from_scenario(scenario)
