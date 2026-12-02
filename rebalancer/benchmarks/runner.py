@@ -120,6 +120,7 @@ def run_baseline(scenario: Scenario, method: str) -> Run:
     solution = official.baseline_solution(scenario.official_case, method)
     # PB-03: The reference Greedy can exceed the deadline and abort the batch.
     evaluation = official.evaluate(scenario, solution)
+    # PB-17: The evaluator counts blocked legs, while planner logs include reassignment.
     reroutes = [
         {"truck_id": route["truck_id"], **entry}
         for route in evaluation["routes"] for entry in route["reroutes"]
