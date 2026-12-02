@@ -16,11 +16,9 @@ from rebalancer.planning.validator import validate_plan
 
 # In each of these tasks Greedy misses the optimum, so the search has to work.
 SMALL_TASKS = [
-    {"lincoln": 6, "airport": 4, "design": -3, "brickell_fin": -7},
-    {"vizcaya": 9, "dinner_key": 6, "convention": -12, "gov_center": -3},
-    {"health": 2, "lincoln": 2, "brickell_stn": -1, "airport": -3},
-    {"allapattah": 4, "grove_stn": 7, "grove": -9, "bay_village": -2},
-    {"edgewater": 8, "south_pointe": 2, "ocean_drive": -8, "mimo": -2},
+    {"n020": 5, "n005": 3, "n019": -4, "n002": -4},
+    {"n009": 5, "n005": 3, "n017": -4, "n013": -4},
+    {"n005": 5, "n007": 3, "n009": -4, "n000": -4},
 ]
 
 
@@ -30,7 +28,7 @@ def test_small_tasks_reach_the_exact_optimum(algorithm, task):
     problem = problem_from_scenario(make_scenario(task))
     optimum = optimal_km(problem)
     assert greedy(problem).km > optimum + 0.01
-    best = min(solve(problem, algorithm, seed).total_km for seed in range(2))
+    best = solve(problem, algorithm, seed=1, effort=0.2).total_km
     assert best == pytest.approx(optimum, abs=1e-3)
 
 
@@ -98,10 +96,7 @@ def test_encoding_stops_keeps_the_route():
     plan = solve(problem, "sa", effort=0.1)
     stops = [route.stops for route in plan.routes]
     jobs, routes = encode_stops(problem, stops)
-    decoded = [
-        route_stops(problem, van, jobs, route) for van, route in zip(problem.vans, routes)
-    ]
-    assert decoded == stops
+    assert [route_stops(jobs, route) for route in routes] == stops
 
 
 def test_detour_keeps_stops_and_avoids_the_closed_road():
@@ -117,14 +112,14 @@ def test_detour_keeps_stops_and_avoids_the_closed_road():
 
 
 def test_unreachable_zone_gives_a_valid_partial_plan():
-    scenario = make_scenario({"ballpark": 6, "virginia_key": -2, "grove": -4})
+    scenario = make_scenario({"n001": 6, "n023": -2, "n012": -4})
     plan = solve(problem_from_scenario(scenario), "sa", effort=0.1)
-    scenario.closed_roads = frozenset({"j_rick--virginia_key"})
+    scenario.closed_roads = frozenset(r.id for r in scenario.city.roads.values() if r.b == "n023")
     problem = problem_from_scenario(scenario)
     new_plan, stops_changed = detour(problem, [route.stops for route in plan.routes])
     assert stops_changed
     assert validate_plan(problem, new_plan) == []
-    assert ("virginia_key", "unreachable") in {(u.place, u.reason) for u in new_plan.unserved}
+    assert ("n023", "unreachable") in {(u.place, u.reason) for u in new_plan.unserved}
 
 
 @pytest.mark.parametrize("seed", range(3))

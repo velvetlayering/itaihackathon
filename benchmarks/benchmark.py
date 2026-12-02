@@ -1,7 +1,10 @@
-"""Portable scooter rebalancing benchmark; Python standard library only."""
+"""Generate comparable metrics by replaying scooter routes on a weighted road graph."""
 
 import argparse
+from collections import defaultdict
 import csv
+from functools import lru_cache
+from heapq import heappop, heappush
 import json
 import math
 from pathlib import Path
@@ -9,6 +12,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 PERIODS = ("morning", "daytime", "evening", "night")
+WINDOWS = dict(zip(PERIODS, (180, 420, 300, 540)))
+EPS = 1e-9
 
 
 def integer(value, name, minimum=0):
@@ -16,206 +21,274 @@ def integer(value, name, minimum=0):
         raise ValueError(f"{name} must be an integer >= {minimum}")
 
 
-def number(value, name, minimum=0):
-    if (type(value) not in (int, float) or not math.isfinite(value)
-            or value < minimum):
-        raise ValueError(f"{name} must be finite and >= {minimum}")
+def positive(value, name):
+    if type(value) not in (float, int) or not math.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be positive and finite")
+
+
+def index(items, label):
+    result = {}
+    for item in items:
+        key = item["id"]
+        if not isinstance(key, str) or not key or key in result:
+            raise ValueError(f"Invalid or repeated {label} ID: {key}")
+        result[key] = item
+    return result
 
 
 def validate_case(case):
-    if type(case["version"]) is not int or case["version"] != 1:
-        raise ValueError("Unsupported case version")
-    if case["distance_model"] != "euclidean_km":
-        raise ValueError("Unsupported distance model")
-    if case["period"] not in PERIODS:
-        raise ValueError("Unknown period")
-    number(case["speed_kmh"], "speed_kmh", 0.001)
-    number(case["service_minutes_per_scooter"], "service time")
-    for key in ("unmet_target", "uncollected", "distance_km"):
-        number(case["weights"][key], key)
-    for point in [case["depot"]] + case["stations"]:
-        number(point["x_km"], "x_km")
-        number(point["y_km"], "y_km")
-    ids = set()
-    for station in case["stations"]:
-        sid = station["id"]
-        if not isinstance(sid, str) or not sid or sid == "depot" or sid in ids:
-            raise ValueError("Invalid or duplicate station id")
-        ids.add(sid)
-        for key in ("available", "low_battery", "target", "collection_required"):
-            integer(station[key], key)
-        if station["collection_required"] > station["low_battery"]:
-            raise ValueError("Collection requirement exceeds low-battery stock")
-    ids = set()
-    for truck in case["trucks"]:
-        tid = truck["id"]
-        if not isinstance(tid, str) or not tid or tid in ids:
-            raise ValueError("Invalid or duplicate truck id")
-        ids.add(tid)
-        integer(truck["capacity"], "capacity", 1)
-        number(truck["max_distance_km"], "max_distance_km")
-        number(truck["shift_minutes"], "shift_minutes")
+    if case["version"] != 2 or case["distance_model"] != "weighted_graph":
+        raise ValueError("Expected a version 2 weighted graph case")
+    period = case["period"]
+    if period not in WINDOWS or case["day_type"] != "weekday":
+        raise ValueError("Expected a valid weekday period")
+    horizon = case["deadline_minutes"]
+    positive(horizon, "deadline")
+    if horizon > WINDOWS[period]:
+        raise ValueError("Deadline runs past the next period")
+    nodes = index(case["nodes"], "node")
+    roads = index(case["edges"], "edge")
+    for road in roads.values():
+        if road["from"] not in nodes or road["to"] not in nodes or road["from"] == road["to"]:
+            raise ValueError(f"Invalid endpoints on {road['id']}")
+        positive(road["distance_km"], "distance_km")
+        if set(road["travel_minutes"]) != set(PERIODS):
+            raise ValueError(f"Expected travel weights for all periods on {road['id']}")
+        for value in road["travel_minutes"].values():
+            positive(value, "travel_minutes")
+
+    stations = index(case["stations"], "station")
+    for station in stations.values():
+        if station["node_id"] not in nodes:
+            raise ValueError(f"Unknown node for {station['id']}")
+        integer(station["available"], "available")
+        integer(station["target"], "target")
+    stock = sum(s["available"] for s in stations.values())
+    if not 150 <= stock <= 200 or stock != sum(s["target"] for s in stations.values()):
+        raise ValueError("Expected 150–200 scooters and matching stock and target totals")
+
+    trucks = index(case["trucks"], "truck")
+    if not 2 <= len(trucks) <= 5:
+        raise ValueError("Expected 2–5 trucks")
+    for truck in trucks.values():
+        if truck["start_node_id"] not in nodes or truck["capacity"] != 10 or truck["initial_load"] != 0:
+            raise ValueError(f"{truck['id']}: expected a valid start and an empty 10-scooter truck")
+
+    for event in case["events"]:
+        minute = event["at_minute"]
+        positive(minute, "closure time")
+        ids = event["edge_ids"]
+        if minute >= horizon or not ids or len(set(ids)) != len(ids) or any(i not in roads for i in ids):
+            raise ValueError("Invalid road closure")
 
 
-def distance(a, b):
-    return math.hypot(a["x_km"] - b["x_km"], a["y_km"] - b["y_km"])
+class RoadGraph:
+    def __init__(self, case):
+        self.period = case["period"]
+        self.edges = index(case["edges"], "edge")
+        self.outgoing = defaultdict(list)
+        for edge in self.edges.values():
+            self.outgoing[edge["from"]].append(edge)
+
+    def minutes(self, edge):
+        return edge["travel_minutes"][self.period]
+
+    @lru_cache(maxsize=16384)
+    def path(self, source, target, closed=frozenset()):
+        """Return edge IDs, minutes and kilometers on the fastest available path."""
+        queue = [(0.0, 0.0, source)]
+        best = {source: (0.0, 0.0)}
+        parent = {}
+        while queue:
+            minutes, km, node = heappop(queue)
+            if (minutes, km) != best[node]:
+                continue
+            if node == target:
+                route = []
+                while node != source:
+                    edge = parent[node]
+                    route.append(edge["id"])
+                    node = edge["from"]
+                return tuple(reversed(route)), minutes, km
+            for edge in self.outgoing[node]:
+                if edge["id"] in closed:
+                    continue
+                following = edge["to"]
+                cost = (minutes + self.minutes(edge), km + edge["distance_km"])
+                if cost < best.get(following, (math.inf, math.inf)):
+                    best[following] = cost
+                    parent[following] = edge
+                    heappush(queue, (*cost, following))
+        return None
 
 
-def evaluate(case, solution):
-    """Replay routes in listed order. Raise ValueError for infeasible plans."""
-    validate_case(case)
-    if not isinstance(solution, dict) or set(solution) != {"routes"}:
-        raise ValueError("Solution must contain only routes")
-    if not isinstance(solution["routes"], list):
-        raise ValueError("routes must be a list")
-    stations = {s["id"]: dict(s) for s in case["stations"]}
-    trucks = {t["id"]: t for t in case["trucks"]}
-    depot = case["depot"]
-    depot_ready = depot_low = 0
-    collected = {sid: 0 for sid in stations}
-    used = set()
-    total_distance = total_minutes = 0.0
-    route_metrics = []
+def parse_routes(solution, trucks, stations):
+    if not isinstance(solution, dict) or set(solution) != {"routes"} or not isinstance(solution["routes"], list):
+        raise ValueError("Solution must contain only a list of routes")
+    plans = {}
     for route in solution["routes"]:
         if not isinstance(route, dict) or set(route) != {"truck_id", "stops"}:
             raise ValueError("Route must contain truck_id and stops only")
-        tid = route["truck_id"]
-        if tid not in trucks or tid in used:
-            raise ValueError(f"Unknown or repeated truck: {tid}")
-        if not isinstance(route["stops"], list):
-            raise ValueError("stops must be a list")
-        used.add(tid)
-        truck = trucks[tid]
-        ready = low = handled = 0
-        km = 0.0
-        position = depot
-        for stop in route["stops"]:
-            if not isinstance(stop, dict) or "station_id" not in stop:
-                raise ValueError("Stop requires station_id")
+        tid, stops = route["truck_id"], route["stops"]
+        if tid not in trucks or tid in plans or not isinstance(stops, list):
+            raise ValueError(f"Unknown or repeated truck, or invalid stops: {tid}")
+        for stop in stops:
+            if (not isinstance(stop, dict) or set(stop) - {"station_id", "pickup", "drop", "edge_ids"}
+                    or stop.get("station_id") not in stations):
+                raise ValueError("Invalid stop fields or station")
+            integer(stop.get("pickup", 0), "pickup")
+            integer(stop.get("drop", 0), "drop")
+            if "edge_ids" in stop and (not isinstance(stop["edge_ids"], list)
+                                       or any(not isinstance(edge, str) for edge in stop["edge_ids"])):
+                raise ValueError("edge_ids must be a list of strings")
+        plans[tid] = stops
+    return plans
+
+
+def evaluate(case, solution):
+    """Replay vans in time order. Check supplied paths or route automatic legs yourself."""
+    validate_case(case)
+    graph = RoadGraph(case)
+    stations = index(case["stations"], "station")
+    trucks = index(case["trucks"], "truck")
+    plans = parse_routes(solution, trucks, stations)
+    stock = {sid: station["available"] for sid, station in stations.items()}
+    states = {}
+    queue = []
+    for tid, truck in trucks.items():
+        states[tid] = {
+            "truck_id": tid, "node": truck["start_node_id"], "load": truck["initial_load"],
+            "distance_km": 0.0, "minutes": 0.0, "edge_ids": [], "traversals": [], "visits": [],
+            "stop_index": 0, "leg_edge_index": 0, "previous_route": None,
+            "reroutes": [], "unserved_stops": [],
+        }
+        heappush(queue, (0.0, tid))
+    events = sorted(case["events"], key=lambda event: event["at_minute"])
+    closed = frozenset()
+    next_event = 0
+    while queue:
+        minute, tid = heappop(queue)
+        while next_event < len(events) and events[next_event]["at_minute"] <= minute + EPS:
+            closed = closed.union(events[next_event]["edge_ids"])
+            next_event += 1
+        state = states[tid]
+        stops = plans.get(tid, [])
+        state["minutes"] = minute
+        while state["stop_index"] < len(stops):
+            stop = stops[state["stop_index"]]
             sid = stop["station_id"]
-            if sid == "depot":
-                if set(stop) != {"station_id"}:
-                    raise ValueError("Depot stop has no actions; unload is automatic")
-                km += distance(position, depot)
-                position = depot
-                depot_ready += ready
-                depot_low += low
-                handled += ready + low
-                ready = low = 0
-                continue
-            if sid not in stations:
-                raise ValueError(f"Unknown station: {sid}")
-            if set(stop) - {"station_id", "pickup", "drop", "collect"}:
-                raise ValueError("Unknown stop field")
-            pickup, drop, collect = (stop.get(k, 0) for k in ("pickup", "drop", "collect"))
-            for name, value in (("pickup", pickup), ("drop", drop), ("collect", collect)):
-                integer(value, name)
-            station = stations[sid]
-            km += distance(position, station)
-            position = station
-            # Drop first, then pick up charged scooters, then collect discharged ones.
-            if drop > ready:
-                raise ValueError(f"{tid}: drop exceeds charged load")
-            ready -= drop
-            station["available"] += drop
-            if pickup > station["available"] or collect > station["low_battery"]:
-                raise ValueError(f"{tid}: pickup exceeds stock at {sid}")
-            ready += pickup
-            low += collect
-            station["available"] -= pickup
-            station["low_battery"] -= collect
-            collected[sid] += collect
-            handled += pickup + drop + collect
-            if ready + low > truck["capacity"]:
+            target = stations[sid]["node_id"]
+            current = state["node"]
+            if "edge_ids" in stop:
+                edge_list = stop["edge_ids"]
+                offset = state["leg_edge_index"]
+                remaining = edge_list[offset:]
+                if not remaining and current != target:
+                    raise ValueError(f"{tid}: path does not reach {sid}")
+            else:
+                path = graph.path(current, target, closed)
+                remaining = path[0] if path is not None else None
+                previous = state["previous_route"]
+                if previous is not None and closed.intersection(previous):
+                    state["reroutes"].append({
+                        "at_minute": minute, "node_id": current, "station_id": sid,
+                        "closed_edge_ids": sorted(closed.intersection(previous)),
+                        "new_edge_ids": list(remaining) if remaining is not None else None,
+                    })
+            if remaining is None:
+                state["unserved_stops"] = [s["station_id"] for s in stops[state["stop_index"]:]]
+                break
+            if remaining:
+                edge = graph.edges.get(remaining[0])
+                if edge is None or edge["from"] != current or edge["id"] in closed:
+                    raise ValueError(f"{tid}: invalid or closed edge {remaining[0]} at minute {minute:g}")
+                arrival = minute + graph.minutes(edge)
+                if arrival > case["deadline_minutes"] + EPS:
+                    raise ValueError(f"{tid}: deadline exceeded")
+                state["edge_ids"].append(edge["id"])
+                state["traversals"].append({
+                    "edge_id": edge["id"], "depart_minute": minute, "arrive_minute": arrival,
+                })
+                state["distance_km"] += edge["distance_km"]
+                state["node"] = edge["to"]
+                state["leg_edge_index"] += 1
+                state["previous_route"] = remaining[1:]
+                heappush(queue, (arrival, tid))
+                break
+            pickup, drop = stop.get("pickup", 0), stop.get("drop", 0)
+            if drop > state["load"] or pickup > stock[sid] + drop:
+                raise ValueError(f"{tid}: insufficient stock or load at {sid}")
+            load = state["load"] - drop + pickup
+            if load > trucks[tid]["capacity"]:
                 raise ValueError(f"{tid}: capacity exceeded")
-        # Every route includes its return and unloading, even without an explicit stop.
-        km += distance(position, depot)
-        depot_ready += ready
-        depot_low += low
-        handled += ready + low
-        minutes = km / case["speed_kmh"] * 60 + handled * case["service_minutes_per_scooter"]
-        if km > truck["max_distance_km"] + 1e-9:
-            raise ValueError(f"{tid}: distance budget exceeded")
-        if minutes > truck["shift_minutes"] + 1e-9:
-            raise ValueError(f"{tid}: shift exceeded")
-        total_distance += km
-        total_minutes += minutes
-        route_metrics.append({"truck_id": tid, "distance_km": km, "minutes": minutes})
-    unmet = sum(max(0, s["target"] - s["available"]) for s in stations.values())
-    uncollected = sum(max(0, s["collection_required"] - collected[sid])
-                      for sid, s in stations.items())
+            stock[sid] += drop - pickup
+            state["load"] = load
+            state["visits"].append({"station_id": sid, "at_minute": minute,
+                                    "pickup": pickup, "drop": drop, "load_after": load,
+                                    "edges_traversed": len(state["edge_ids"])})
+            state["stop_index"] += 1
+            state["leg_edge_index"] = 0
+            state["previous_route"] = None
+
+    route_fields = ("truck_id", "edge_ids", "traversals", "visits", "minutes",
+                    "distance_km", "load", "reroutes", "unserved_stops")
+    routes = [{key: state[key] for key in route_fields} for state in states.values()]
     target = sum(s["target"] for s in stations.values())
-    required = sum(s["collection_required"] for s in stations.values())
-    initial_ready = sum(s["available"] for s in case["stations"])
-    initial_low = sum(s["low_battery"] for s in case["stations"])
-    if sum(s["available"] for s in stations.values()) + depot_ready != initial_ready:
-        raise ValueError("Charged scooter conservation failed")
-    if sum(s["low_battery"] for s in stations.values()) + depot_low != initial_low:
-        raise ValueError("Low-battery scooter conservation failed")
-    weights = case["weights"]
+    unmet = sum(max(0, s["target"] - stock[sid]) for sid, s in stations.items())
     return {
-        "unmet_target": unmet, "uncollected": uncollected,
-        "target_coverage": 1 - unmet / target if target else 1.0,
-        "collection_coverage": 1 - uncollected / required if required else 1.0,
-        "distance_km": total_distance, "vehicle_minutes": total_minutes,
-        "score": unmet * weights["unmet_target"] + uncollected * weights["uncollected"]
-                 + total_distance * weights["distance_km"],
-        "routes": route_metrics,
+        "unmet_target": unmet,
+        "target_coverage": 1 - unmet / target,
+        "makespan_minutes": max(route["minutes"] for route in routes),
+        "distance_km": sum(route["distance_km"] for route in routes),
+        "vehicle_minutes": sum(route["minutes"] for route in routes),
+        "reroute_count": sum(len(route["reroutes"]) for route in routes),
+        "complete": unmet == 0 and all(not route["unserved_stops"] and route["load"] == 0 for route in routes),
+        "final_stock": stock,
+        "routes": routes,
     }
 
 
 def greedy(case):
-    """Choose feasible relocation or collection trips by distance per scooter."""
+    """Assign pickup/delivery pairs to the van that can finish the next delivery first."""
     validate_case(case)
-    stations = {s["id"]: dict(s) for s in case["stations"]}
-    depot = case["depot"]
-    solution = {"routes": []}
-    for truck in case["trucks"]:
-        stops = []
-        km_used = minutes_used = 0.0
-        while True:
+    graph = RoadGraph(case)
+    stations = index(case["stations"], "station")
+    balance = {sid: s["available"] - s["target"] for sid, s in stations.items()}
+    trucks = sorted(case["trucks"], key=lambda truck: truck["id"])
+    positions = {truck["id"]: truck["start_node_id"] for truck in trucks}
+    times = dict.fromkeys(positions, 0.0)
+    stops = {tid: [] for tid in positions}
+    for dest, delta in sorted(balance.items(), key=lambda entry: (entry[1], entry[0])):
+        if delta >= 0:
+            break
+        destination = stations[dest]["node_id"]
+        while balance[dest] < 0:
             candidates = []
-            for source in stations.values():
-                surplus = source["available"] - source["target"]
-                if surplus > 0:
-                    for dest in stations.values():
-                        need = dest["target"] - dest["available"]
-                        if need <= 0:
-                            continue
-                        km = distance(depot, source) + distance(source, dest) + distance(dest, depot)
-                        room = truck["shift_minutes"] - minutes_used - km / case["speed_kmh"] * 60
-                        service = case["service_minutes_per_scooter"]
-                        count = min(surplus, need, truck["capacity"])
-                        if service:
-                            count = min(count, max(0, math.floor((room + 1e-9) / (2 * service))))
-                        if count and room >= -1e-9 and km_used + km <= truck["max_distance_km"] + 1e-9:
-                            candidates.append((km / count, source["id"], dest["id"], count, km, "move"))
-                count = min(source["collection_required"], truck["capacity"])
-                km = 2 * distance(depot, source)
-                room = truck["shift_minutes"] - minutes_used - km / case["speed_kmh"] * 60
-                service = case["service_minutes_per_scooter"]
-                if service:
-                    count = min(count, max(0, math.floor((room + 1e-9) / (2 * service))))
-                if count and room >= -1e-9 and km_used + km <= truck["max_distance_km"] + 1e-9:
-                    candidates.append((km / count, source["id"], "", count, km, "collect"))
+            for source, supply in balance.items():
+                if supply <= 0:
+                    continue
+                origin = stations[source]["node_id"]
+                out = graph.path(origin, destination)
+                if out is None:
+                    continue
+                for truck in trucks:
+                    tid = truck["id"]
+                    approach = graph.path(positions[tid], origin)
+                    if approach is None:
+                        continue
+                    finish = times[tid] + approach[1] + out[1]
+                    count = min(supply, -balance[dest], truck["capacity"])
+                    candidates.append((finish, (approach[2] + out[2]) / count, tid, source, count))
             if not candidates:
                 break
-            _, src, dst, count, km, kind = min(candidates)
-            if kind == "move":
-                stops.extend([{"station_id": src, "pickup": count},
-                              {"station_id": dst, "drop": count}])
-                stations[src]["available"] -= count
-                stations[dst]["available"] += count
-            else:
-                stops.append({"station_id": src, "collect": count})
-                stations[src]["low_battery"] -= count
-                stations[src]["collection_required"] -= count
-            stops.append({"station_id": "depot"})
-            km_used += km
-            minutes_used += km / case["speed_kmh"] * 60 + 2 * count * service
-        if stops:
-            solution["routes"].append({"truck_id": truck["id"], "stops": stops})
-    return solution
+            finish, _, tid, source, count = min(candidates)
+            stops[tid].extend([{"station_id": source, "pickup": count}, {"station_id": dest, "drop": count}])
+            balance[source] -= count
+            balance[dest] += count
+            times[tid] = finish
+            positions[tid] = destination
+    graph.path.cache_clear()
+    return {"routes": [{"truck_id": tid, "stops": route} for tid, route in stops.items() if route]}
 
 
 def read_json(path):
@@ -232,37 +305,32 @@ def write_json(path, value):
 def run_suite(args):
     paths = sorted(args.cases.glob("*.json"))
     if not paths:
-        raise ValueError(f"No case JSON files in {args.cases}")
-    rows = []
+        raise ValueError(f"No case files in {args.cases}")
+    fields = ["case_id", "difficulty", "period", "method", "status", "complete", "unmet_target",
+              "target_coverage", "makespan_minutes", "distance_km", "vehicle_minutes",
+              "reroute_count", "runtime_ms", "error"]
     failures = 0
-    for path in paths:
-        case = read_json(path)
-        validate_case(case)
-        for method in ("no_op", "greedy"):
-            row = {"case_id": case["id"], "difficulty": case["difficulty"],
-                   "period": case["period"], "method": method}
-            started = time.perf_counter()
-            try:
-                solution = {"routes": []} if method == "no_op" else greedy(case)
-                metrics = evaluate(case, solution)
-                row.update({k: v for k, v in metrics.items() if k != "routes"})
-                row["status"] = "ok"
-                if args.solutions:
-                    write_json(args.solutions / f"{case['id']}.{method}.json", solution)
-            except (ValueError, KeyError, TypeError) as error:
-                failures += 1
-                row.update(status="error", error=str(error))
-            row["runtime_ms"] = (time.perf_counter() - started) * 1000
-            rows.append(row)
-    fields = ["case_id", "difficulty", "period", "method", "status", "unmet_target",
-              "uncollected", "target_coverage", "collection_coverage", "distance_km",
-              "vehicle_minutes", "score", "runtime_ms", "error"]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows(rows)
-    print(f"{len(paths)} cases, {len(rows)} runs, {failures} errors -> {args.output}")
+        for path in paths:
+            case = read_json(path)
+            for method in ("no_op", "greedy"):
+                row = {"case_id": case["id"], "difficulty": case["difficulty"],
+                       "period": case["period"], "method": method}
+                started = time.perf_counter()
+                try:
+                    solution = {"routes": []} if method == "no_op" else greedy(case)
+                    row.update(evaluate(case, solution), status="ok")
+                    if args.solutions:
+                        write_json(args.solutions / f"{case['id']}.{method}.json", solution)
+                except (ValueError, KeyError, TypeError) as error:
+                    failures += 1
+                    row.update(status="error", error=str(error))
+                row["runtime_ms"] = (time.perf_counter() - started) * 1000
+                writer.writerow(row)
+    print(f"{len(paths)} cases, {2 * len(paths)} runs, {failures} errors -> {args.output}")
     return int(bool(failures))
 
 
@@ -276,7 +344,7 @@ def main():
     solve = commands.add_parser("solve", help="Produce a baseline solution")
     solve.add_argument("case", type=Path)
     solve.add_argument("--output", type=Path, required=True)
-    check = commands.add_parser("evaluate", help="Check and score any team's solution")
+    check = commands.add_parser("evaluate", help="Replay and check a team's solution")
     check.add_argument("case", type=Path)
     check.add_argument("solution", type=Path)
     check.add_argument("--output", type=Path)

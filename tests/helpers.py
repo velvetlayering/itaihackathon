@@ -6,7 +6,7 @@ import heapq
 from itertools import count
 from random import Random
 
-from rebalancer.city.miami import load_miami
+from rebalancer.benchmarks.scenario_io import load_case
 from rebalancer.core.models import Scenario, Slot, VanSpec
 from rebalancer.planning.problem import PlanningProblem
 
@@ -21,13 +21,14 @@ def make_scenario(
     return Scenario(
         id="test",
         name="Test",
-        city=load_miami(),
+        city=load_case("medium_daytime_s11").city,
         slot=slot,
         start_min=0,
         deadline_min=horizon,
         current={zone: 20 + max(amount, 0) for zone, amount in imbalance.items()},
         target={zone: 20 + max(-amount, 0) for zone, amount in imbalance.items()},
-        vans=[VanSpec(f"V{i + 1}", node) for i, node in enumerate(vans or ["gov_center"])],
+        vans=[VanSpec(f"V{i + 1}", node) for i, node in enumerate(vans or ["n000"])],
+        service_min=0,
         **extra,
     )
 
@@ -36,7 +37,7 @@ def random_scenario(
     seed: int, zones: int = 12, scooters: int = 30, vans: int = 3, horizon: float = 600
 ) -> Scenario:
     rng = Random(seed)
-    city = load_miami()
+    city = load_case("medium_daytime_s11").city
     chosen = rng.sample(city.zones, zones)
     imbalance = dict.fromkeys(chosen, 0)
     for _ in range(scooters):

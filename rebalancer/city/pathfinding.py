@@ -1,7 +1,7 @@
 """A* search over the city graph.
 
 f(n) = g(n) + h(n)
-  g(n)  travel time from the start, with traffic and accidents
+  g(n)  travel time from the start, using the period travel times
   h(n)  straight-line distance to the goal / best effective speed on the map
 
 "Effective speed" of a road is (straight-line km between its ends) / minutes.
@@ -29,6 +29,8 @@ class PathFinder:
         self.city = city
         self.conditions = conditions.copy()
         self.expanded_nodes = 0  # statistics for the presentation
+        # Only two-way roads with equal times give the reverse path for free.
+        self._symmetric = not city.is_directed
         self._cache: dict[tuple[str, str], PathResult | None] = {}
         self._minutes = {
             road.id: self.conditions.travel_minutes(road)
@@ -57,14 +59,15 @@ class PathFinder:
         if key not in self._cache:
             result = self._search(start, goal)
             self._cache[key] = result
-            # Roads are two-way with equal times, so the reverse path is optimal too.
-            self._cache[(goal, start)] = (
-                None
-                if result is None
-                else PathResult(
-                    result.nodes[::-1], result.road_ids[::-1], result.minutes, result.km
+            if self._symmetric:
+                # Two-way roads with equal times: the reverse path is optimal too.
+                self._cache[(goal, start)] = (
+                    None
+                    if result is None
+                    else PathResult(
+                        result.nodes[::-1], result.road_ids[::-1], result.minutes, result.km
+                    )
                 )
-            )
         return self._cache[key]
 
     def _search(self, start: str, goal: str) -> PathResult | None:

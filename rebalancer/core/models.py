@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from math import asin, cos, inf, radians, sin, sqrt
+from math import asin, cos, radians, sin, sqrt
 from typing import Any
 
 VAN_CAPACITY = 10
@@ -24,18 +24,12 @@ class Slot(str, Enum):
     NIGHT = "night"
 
 
-SLOT_ORDER = (Slot.MORNING, Slot.DAYTIME, Slot.EVENING, Slot.NIGHT)
-
 SLOT_HOURS: dict[Slot, tuple[int, int]] = {
     Slot.MORNING: (7 * 60, 10 * 60),
     Slot.DAYTIME: (10 * 60, 17 * 60),
     Slot.EVENING: (17 * 60, 22 * 60),
     Slot.NIGHT: (22 * 60, 31 * 60),
 }
-
-
-def next_slot(slot: Slot) -> Slot:
-    return SLOT_ORDER[(SLOT_ORDER.index(slot) + 1) % len(SLOT_ORDER)]
 
 
 class RoadType(str, Enum):
@@ -76,7 +70,12 @@ class Place:
 
 @dataclass(frozen=True)
 class Road:
-    """Two-way road. Closing it blocks both directions."""
+    """A road from `a` to `b`.
+
+    An undirected road uses the same time in both directions.
+    A `directed` road goes only from `a` to `b` (benchmark v2). The other
+    direction is then a separate road with its own length and times.
+    """
 
     id: str
     a: str
@@ -84,9 +83,8 @@ class Road:
     name: str
     type: RoadType
     km: float
-    # Optional explicit travel times per slot. They replace the traffic model,
-    # which lets an external benchmark supply its own edge weights.
-    minutes_by_slot: dict[Slot, float] | None = None
+    minutes_by_slot: dict[Slot, float]
+    directed: bool = False
 
     def other(self, place_id: str) -> str:
         return self.b if place_id == self.a else self.a
@@ -99,7 +97,10 @@ class City:
     places: dict[str, Place]
     roads: dict[str, Road]
     van_depots: list[str] = field(default_factory=list)
+    # Roads that leave each place
     adjacency: dict[str, list[Road]] = field(init=False, repr=False)
+    # Directed road id -> id of the road in the opposite direction, if any
+    reverse: dict[str, str] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.adjacency = {place_id: [] for place_id in self.places}
@@ -109,7 +110,21 @@ class City:
             if road.a == road.b or road.km <= 0:
                 raise ValueError(f"Road {road.id} must join two places and be longer than 0 km")
             self.adjacency[road.a].append(road)
-            self.adjacency[road.b].append(road)
+            if not road.directed:
+                self.adjacency[road.b].append(road)
+        by_ends = {(r.a, r.b): r.id for r in self.roads.values() if r.directed}
+        self.reverse = {
+            road_id: by_ends[b, a] for (a, b), road_id in by_ends.items() if (b, a) in by_ends
+        }
+
+    @property
+    def is_directed(self) -> bool:
+        return any(road.directed for road in self.roads.values())
+
+    def same_street(self, road_id: str) -> list[str]:
+        """The road and, for a directed graph, the opposite direction too."""
+        twin = self.reverse.get(road_id)
+        return [road_id] if twin is None else sorted({road_id, twin})
 
     @property
     def zones(self) -> list[str]:
@@ -133,21 +148,6 @@ class VanSpec:
     id: str
     start: str
     capacity: int = VAN_CAPACITY
-    max_km: float = inf
-    shift_min: float = inf  # own limit; the deadline of the scenario also applies
-
-
-@dataclass(frozen=True)
-class ScoreWeights:
-    """Cost of a plan = missing x M + uncollected x C + total km.
-
-    The default makes one missing scooter cost more than any detour. The goal is
-    then lexicographic in practice: first move everything, then save distance.
-    The shared benchmark brings its own weights.
-    """
-
-    missing: float = 1000.0
-    uncollected: float = 1000.0
 
 
 @dataclass(frozen=True)
@@ -156,8 +156,6 @@ class RoadEvent:
 
     at_min: float
     road_id: str
-    action: str = "close"  # "close" or "open"
-    reason: str = "accident"
 
 
 @dataclass
@@ -177,12 +175,9 @@ class Scenario:
     closed_roads: frozenset[str] = frozenset()
     events: list[RoadEvent] = field(default_factory=list)
     description: str = ""
-    # Rules of the shared benchmark. The defaults switch them off.
-    service_per_scooter_min: float = 0.0
-    depot: str | None = None  # vans unload here and must return at the end
-    collect: dict[str, int] = field(default_factory=dict)  # low-battery scooters
-    weights: ScoreWeights = ScoreWeights()
-    official_case: dict[str, Any] | None = None  # original JSON for the evaluator
+    # Benchmark v2: the original case, and station ids by place id
+    official_case: dict[str, Any] | None = None
+    station_ids: dict[str, str] = field(default_factory=dict)
 
     @property
     def horizon_min(self) -> float:
@@ -201,8 +196,7 @@ class VanState:
     """Where a van can start its (remaining) work.
 
     `ready_min` counts from now. It is above 0 when the van must first finish
-    a road segment, a U-turn or a stop. `load` (charged) and `low` (low-battery)
-    scooters are already on board and share the capacity.
+    a road segment or a stop. `load` is already on board.
     """
 
     id: str
@@ -210,9 +204,7 @@ class VanState:
     capacity: int = VAN_CAPACITY
     load: int = 0
     ready_min: float = 0.0
-    low: int = 0
-    max_km: float = inf  # distance that the van may still drive
-    limit_min: float = inf  # minutes from now until the end of its shift
+    available: bool = True
 
 
 @dataclass(frozen=True)
@@ -230,19 +222,10 @@ class PathResult:
 
 @dataclass(frozen=True)
 class Stop:
-    """Actions at one place.
-
-    `delta`    charged scooters: above 0 pick up, below 0 drop off
-    `collect`  low-battery scooters: above 0 collect; below 0 unload, depot only
-    """
+    """`delta` above 0 means pick up, below 0 means drop off."""
 
     zone: str
     delta: int
-    collect: int = 0
-
-    @property
-    def handled(self) -> int:
-        return abs(self.delta) + abs(self.collect)
 
 
 @dataclass(frozen=True)
@@ -274,8 +257,7 @@ class Unserved:
 
     place: str  # zone id, or van id when the scooters are stuck on board
     amount: int  # same sign convention as `Scenario.imbalance`
-    reason: str  # "unreachable", "no_counterpart", "limits" or "on_board"
-    low_battery: bool = False  # True for scooters that should be collected
+    reason: str  # "unreachable", "no_counterpart", "deadline" or "on_board"
 
 
 @dataclass

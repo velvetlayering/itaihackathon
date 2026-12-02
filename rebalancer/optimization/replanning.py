@@ -1,4 +1,4 @@
-"""Dynamic replanning after a closure, a reopened road or an accident.
+"""Dynamic replanning after a road closure.
 
 Stage 1, `detour`: keep every stop in the same order and let A* find new paths.
         It takes a few milliseconds, so the vans get instructions at once. If a stop
@@ -37,7 +37,7 @@ class ReplanResult:
     accepted: bool  # stage 2 only: is the new plan better than the detour?
     detour_km: float
     detour_makespan_min: float
-    detour_missing: int  # missing and uncollected scooters together
+    detour_missing: int
     new_km: float
     new_makespan_min: float
     new_missing: int
@@ -59,19 +59,11 @@ def encode_stops(
         # Each lot: [source or None, scooters left, stop index of the pickup]
         lots: list[list] = [[None, van.load, -1]] if van.load else []
         tokens_at: list[list[int]] = [[] for _ in stops]
-        waiting: list[int] = []  # collect jobs that wait for the depot
-        if van.low and problem.depot is not None:
-            jobs[next_id] = Job(next_id, None, problem.depot, van.low, index, True)
-            waiting.append(next_id)
-            next_id += 1
         for position, stop in enumerate(stops):
-            if stop.zone == problem.depot:
-                tokens_at[position] += [-job_id for job_id in waiting]
-                waiting, lots = [], []  # the van is empty after the depot
-                continue
             if stop.delta > 0:
                 lots.append([stop.zone, stop.delta, position])
-            need = max(0, -stop.delta)
+                continue
+            need = -stop.delta
             while need and lots:
                 lot = lots[0]
                 qty = min(need, lot[1])
@@ -87,18 +79,7 @@ def encode_stops(
                 lot[1] -= qty
                 if lot[1] == 0:
                     lots.pop(0)
-            if stop.collect:
-                # After the drop-offs: they free the space for these scooters.
-                jobs[next_id] = Job(
-                    next_id, stop.zone, problem.depot, stop.collect, collect=True
-                )
-                tokens_at[position].append(next_id)
-                waiting.append(next_id)
-                next_id += 1
-        route = [token for tokens in tokens_at for token in tokens]
-        # Without an explicit depot stop, the final return unloads them.
-        route += [-job_id for job_id in waiting]
-        routes.append(tuple(route))
+        routes.append(tuple(token for tokens in tokens_at for token in tokens))
     return jobs, tuple(routes)
 
 
@@ -138,23 +119,15 @@ def _repair(
     kept = {job_id: job for job_id, job in jobs.items() if job_id in assigned}
 
     # Pair everything that is not assigned again, using only reachable zones.
-    left, collect = dict(problem.imbalance), dict(problem.collect)
+    left = dict(problem.imbalance)
     loads = [van.load for van in problem.vans]
-    low_loads = [van.low for van in problem.vans]
     for job in kept.values():
-        if job.collect:
-            if job.source is None:
-                low_loads[job.van] -= job.qty
-            else:
-                collect[job.source] -= job.qty
-            continue
         if job.source is None:
             loads[job.van] -= job.qty
         else:
             left[job.source] -= job.qty
         left[job.target] += job.qty
-    first_id = max(jobs, default=0) + 1
-    kept |= pair_zones(problem, left, loads, collect, low_loads, first_id)
+    kept |= pair_zones(problem, left, loads, first_id=max(jobs, default=0) + 1)
 
     solution = make_solution(problem, kept, routes)
     if solution is None:
@@ -171,17 +144,9 @@ def detour(
     started = perf_counter()
     solution = _repair(problem, stops_per_van)
     plan = build_plan(problem, solution, "detour", perf_counter() - started)
-
-    def without_return(stops: list[Stop]) -> list[Stop]:
-        # The return is added automatically, so it is not a planned change.
-        return stops[:-1] if stops and stops[-1].zone == problem.depot else stops
-
-    changed = any(
-        without_return(old)
-        != without_return(route_stops(problem, van, solution.jobs, route))
-        for van, old, route in zip(problem.vans, stops_per_van, solution.routes)
-    )
-    return plan, changed
+    old = [[stop for stop in stops] for stops in stops_per_van]
+    new = [route_stops(solution.jobs, route) for route in solution.routes]
+    return plan, old != new
 
 
 def reoptimise(
@@ -205,9 +170,9 @@ def reoptimise(
         accepted=accepted,
         detour_km=baseline.km,
         detour_makespan_min=baseline.makespan,
-        detour_missing=baseline.missing + baseline.uncollected,
+        detour_missing=baseline.missing,
         new_km=best.km,
         new_makespan_min=best.makespan,
-        new_missing=best.missing + best.uncollected,
+        new_missing=best.missing,
         runtime_s=runtime,
     )

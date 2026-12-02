@@ -1,318 +1,1354 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Scooter Rebalancing</title>
-  <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="styles.css">
-  <script type="module" src="js/main.js"></script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scooter Rebalancer · Benchmark v2</title>
+<style>
+  body[data-theme="light"] {
+    --bg-grad: radial-gradient(1200px 820px at 18% 8%, #fffbe6, #e8f3ff 55%, #d6e8ff);
+    --surface: #ffffff; --surface-2: #f6f9fd; --border: #e2e8f0; --border-strong: #cbd5e1;
+    --text: #0f172a; --text-soft: #475569; --muted: #64748b;
+    --accent: #2563eb; --accent-soft: #e8f0ff;
+    --green: #059669; --red: #dc2626; --amber: #d97706; --purple: #7c3aed;
+    --grid: rgba(15,23,42,0.05); --node-fill: #ffffff; --btn-text: #ffffff;
+    --icon-line: rgba(15,23,42,0.55); --wheel: #111827;
+    --shadow-sm: 0 1px 2px rgba(15,23,42,.06), 0 1px 3px rgba(15,23,42,.05);
+    --shadow-md: 0 6px 18px rgba(15,23,42,.09), 0 2px 5px rgba(15,23,42,.05);
+    color-scheme: light;
+  }
+  body[data-theme="morning"] {
+    --bg-grad: radial-gradient(1200px 820px at 16% 6%, #ffe3ec, #ffe9d6 50%, #ffd9c2);
+    --surface: #ffffff; --surface-2: #f7faff; --border: #e6e1d6; --border-strong: #d3cbb9;
+    --text: #1f2437; --text-soft: #55597a; --muted: #7a7d9a;
+    --accent: #2563eb; --accent-soft: #fff0e2;
+    --green: #059669; --red: #dc2626; --amber: #ea580c; --purple: #7c3aed;
+    --grid: rgba(31,36,55,0.05); --node-fill: #ffffff; --btn-text: #ffffff;
+    --icon-line: rgba(31,36,55,0.55); --wheel: #111827;
+    --shadow-sm: 0 1px 2px rgba(31,36,55,.07), 0 1px 3px rgba(31,36,55,.05);
+    --shadow-md: 0 6px 18px rgba(31,36,55,.10), 0 2px 5px rgba(31,36,55,.05);
+    color-scheme: light;
+  }
+  body[data-theme="evening"] {
+    --bg-grad: radial-gradient(1200px 820px at 18% 8%, #4a3560, #2a2350 52%, #191733);
+    --surface: rgba(44,42,84,.86); --surface-2: rgba(58,55,106,.72);
+    --border: rgba(140,124,196,.26); --border-strong: rgba(170,150,225,.44);
+    --text: #f3f0fb; --text-soft: #cdc6ec; --muted: #a49ecf;
+    --accent: #fb923c; --accent-soft: rgba(251,146,60,.18);
+    --green: #34d399; --red: #fb7185; --amber: #fbbf24; --purple: #c084fc;
+    --grid: rgba(255,255,255,0.05); --node-fill: #2c2a54; --btn-text: #2a1502;
+    --icon-line: rgba(243,240,251,0.62); --wheel: #0b1020;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.30), 0 1px 3px rgba(0,0,0,.22);
+    --shadow-md: 0 8px 22px rgba(0,0,0,.38), 0 3px 7px rgba(0,0,0,.24);
+    color-scheme: dark;
+  }
+  body[data-theme="dark"] {
+    --bg-grad:
+      radial-gradient(1.4px 1.4px at 12% 18%, rgba(255,255,255,.55), transparent 55%),
+      radial-gradient(1.6px 1.6px at 28% 42%, rgba(255,214,232,.55), transparent 55%),
+      radial-gradient(1.2px 1.2px at 44% 12%, rgba(200,220,255,.55), transparent 55%),
+      radial-gradient(1.8px 1.8px at 62% 30%, rgba(220,205,255,.50), transparent 55%),
+      radial-gradient(1.2px 1.2px at 78% 16%, rgba(255,255,255,.50), transparent 55%),
+      radial-gradient(1.5px 1.5px at 88% 44%, rgba(255,240,200,.50), transparent 55%),
+      radial-gradient(1.3px 1.3px at 8% 62%, rgba(200,220,255,.50), transparent 55%),
+      radial-gradient(1.6px 1.6px at 22% 78%, rgba(255,214,232,.50), transparent 55%),
+      radial-gradient(1.2px 1.2px at 38% 58%, rgba(255,255,255,.50), transparent 55%),
+      radial-gradient(1.7px 1.7px at 54% 72%, rgba(220,205,255,.50), transparent 55%),
+      radial-gradient(1.3px 1.3px at 70% 62%, rgba(255,255,255,.50), transparent 55%),
+      radial-gradient(1.5px 1.5px at 84% 78%, rgba(200,220,255,.50), transparent 55%),
+      radial-gradient(1.2px 1.2px at 16% 34%, rgba(255,255,255,.45), transparent 55%),
+      radial-gradient(1.4px 1.4px at 50% 24%, rgba(255,214,232,.45), transparent 55%),
+      radial-gradient(1.2px 1.2px at 66% 48%, rgba(255,255,255,.45), transparent 55%),
+      radial-gradient(1.5px 1.5px at 92% 28%, rgba(220,205,255,.45), transparent 55%),
+      radial-gradient(1.3px 1.3px at 34% 88%, rgba(255,255,255,.45), transparent 55%),
+      radial-gradient(1.4px 1.4px at 76% 90%, rgba(255,240,200,.45), transparent 55%),
+      radial-gradient(1200px 820px at 18% 8%, #0e1626, #070b15 55%, #04060c);
+    --surface: rgba(15,23,42,.90); --surface-2: rgba(30,41,59,.72);
+    --border: rgba(51,65,85,.70); --border-strong: rgba(71,85,105,.95);
+    --text: #e6ecf5; --text-soft: #aab6c8; --muted: #7b8aa1;
+    --accent: #3b82f6; --accent-soft: rgba(59,130,246,.16);
+    --green: #10b981; --red: #ef4444; --amber: #f59e0b; --purple: #a855f7;
+    --grid: rgba(148,163,184,0.07); --node-fill: #0f172a; --btn-text: #ffffff;
+    --icon-line: rgba(230,236,245,0.62); --wheel: #0b1020;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.40), 0 1px 3px rgba(0,0,0,.30);
+    --shadow-md: 0 8px 22px rgba(0,0,0,.50), 0 3px 7px rgba(0,0,0,.32);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg-grad); color: var(--text); display: flex; height: 100vh; overflow: hidden;
+    font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; transition: background .35s, color .25s; }
+  #canvas-wrap { flex: 1; position: relative; display: flex; flex-direction: column; min-width: 0; }
+  canvas { flex: 1; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  canvas.grabbing { cursor: grabbing; }
+
+  #topbar { position: absolute; top: 14px; left: 14px; right: 14px; background: var(--surface);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border);
+    border-radius: 14px; padding: 9px 13px; display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+    box-shadow: var(--shadow-md); z-index: 10; }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:14px; margin-right:4px; }
+  .brand .dot { width:10px; height:10px; border-radius:50%; background:var(--accent); box-shadow:0 0 0 4px var(--accent-soft); }
+  #viewctl { position:absolute; left:14px; bottom:14px; display:flex; gap:6px; z-index:10; }
+  #viewctl button { width:38px; height:38px; padding:0; border-radius:10px; font-size:16px; font-weight:800; }
+  #btn-show-ui { position: absolute; top: 14px; right: 14px; z-index: 30; display: none; }
+  body.focus .skip, body.focus #sidebar, body.focus #topbar { display: none; }
+  body.focus #btn-show-ui { display: inline-flex; align-items: center; justify-content: center; }
+
+  button { background: var(--accent); color: var(--btn-text); border: none; padding: 8px 15px; border-radius: 9px;
+    font-weight: 700; cursor: pointer; font-size: 13px; font-family: inherit; box-shadow: var(--shadow-sm);
+    transition: filter .15s, transform .05s, box-shadow .15s; }
+  button:hover { filter: brightness(1.06); box-shadow: var(--shadow-md); }
+  button:active { transform: translateY(1px); }
+  button.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }
+  button.secondary:hover { border-color: var(--muted); filter:none; }
+
+  .badge { background: var(--surface-2); padding: 5px 11px; border-radius: 9px; font-size: 12px;
+    border: 1px solid var(--border); color: var(--muted); font-weight: 500; white-space: nowrap; }
+  .badge b { color: var(--text); font-weight: 800; }
+  .badge .pill { display:inline-block; padding:1px 7px; border-radius:7px; background:var(--accent-soft); color:var(--accent); font-weight:800; }
+  select { font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--text);
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; }
+  .spacer { margin-left: auto; }
+
+  #sidebar { width: 400px; background: var(--surface); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; padding: 14px; gap: 12px; overflow-y: auto; height: 100vh;
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  #sidebar::-webkit-scrollbar { width: 9px; }
+  #sidebar::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 5px; }
+
+  .card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: 13px; box-shadow: var(--shadow-sm); }
+  .card h2 { font-size: 11px; text-transform: uppercase; color: var(--muted); margin-bottom: 11px; letter-spacing: .9px; font-weight: 800; }
+  .card.routes { height: 340px; display: flex; flex-direction: column; }
+  .card.routes #route-sheets { overflow-y: auto; flex: 1; padding-right: 4px; }
+  .card.routes #route-sheets::-webkit-scrollbar { width: 8px; }
+  .card.routes #route-sheets::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+
+  .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .metric { background: var(--surface); padding: 10px 11px; border-radius: 10px; border: 1px solid var(--border); }
+  .metric .val { font-size: 19px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .metric .lbl { font-size: 10px; color: var(--muted); margin-top: 3px; text-transform: uppercase; letter-spacing: .3px; font-weight: 700; }
+  .metric .sub { font-size: 10.5px; color: var(--text-soft); margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+  .file-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .file-btn { flex: 1; background: var(--surface); text-align: center; padding: 9px 8px; border-radius: 10px; font-size: 12px;
+    cursor: pointer; border: 1.5px dashed var(--border-strong); font-weight: 700; color: var(--muted);
+    display: flex; align-items: center; justify-content: center; gap: 5px; user-select: none; }
+  .file-btn:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  :focus-visible, .file-btn:focus-within { outline: 2px solid var(--text); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  [aria-disabled="true"] { opacity: .65; cursor: default; }
+  .fields { display: grid; gap: 8px; margin-bottom: 12px; }
+  .fields label { display: grid; gap: 3px; min-width: 0; font-size: 12px; font-weight: 700; }
+  .fields select { width: 100%; }
+  .fields input[type="number"] { color: var(--text); background: var(--surface); width: 100%; padding: 5px 8px;
+    border: 1px solid var(--border-strong); border-radius: 8px; font: inherit; }
+  .fields .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 8px; }
+  .status { color: var(--text-soft); font-size: 12px; }
+  .error-banner:not(:empty), .status:not(:empty) { margin-top: 8px; }
+  .error-banner:empty { padding: 0; border: 0; }
+  .skip { position: absolute; z-index: 40; padding: 8px; background: var(--surface); color: var(--text); }
+  .skip:not(:focus) { clip-path: inset(50%); }
+  .fleet-table { width: 100%; text-align: left; font-size: 12px; border-collapse: collapse; }
+  .fleet-table th, .fleet-table td { padding: 4px; border-bottom: 1px solid var(--border-strong); }
+  @media (max-width: 760px) {
+    body { display: block; height: auto; overflow: auto; }
+    #canvas-wrap { height: 60vh; min-height: 340px; }
+    #sidebar { width: 100%; height: auto; overflow: visible; }
+    #topbar { position: relative; inset: auto; margin: 8px; }
+    #canvas-wrap canvas { min-height: 0; }
+    body.focus #canvas-wrap { height: 100vh; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+  .row-btns { display:flex; gap:8px; }
+  .row-btns button { flex:1; font-size:12px; }
+
+  .legend { display:grid; grid-template-columns:1fr 1fr; gap:8px 10px; font-size:12px; color:var(--text-soft); }
+  .legend .li { display:flex; align-items:center; gap:8px; }
+  .legend svg { flex:none; }
+
+  .alloc-row { display:flex; gap:8px; align-items:baseline; margin-bottom:6px; font-size:12.5px; }
+  .alloc-van { font-weight:800; min-width:30px; }
+  .alloc-zones { color:var(--text-soft); }
+
+  .van-box { border-left: 3px solid var(--accent); padding: 8px 0 8px 11px; margin-bottom: 10px; font-size: 12.5px;
+    background: var(--surface); border-radius: 0 10px 10px 0; }
+  .van-header { font-weight: 800; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .van-sub { font-size: 11.5px; color: var(--muted); margin-bottom: 5px; font-variant-numeric: tabular-nums; }
+  .step-list { color: var(--text-soft); line-height: 1.7; word-break: break-word; font-size: 12px; }
+  .step-active { color: var(--amber); font-weight: 800; background: var(--accent-soft); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--amber); }
+  .step-done { color: var(--text-soft); }
+  .leg { color: var(--muted); font-size: 11px; margin: 1px 0 5px 0; font-variant-numeric: tabular-nums; }
+  .reroute-note { color: var(--amber); font-weight: 700; }
+
+  .error-banner { background: color-mix(in srgb, var(--red) 16%, transparent); border: 1px solid var(--red); color: var(--red);
+    padding: 9px 11px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 1.45; }
+  .empty-note { font-size: 12px; color: var(--muted); font-style: italic; padding: 4px 0; }
+</style>
 </head>
-<body>
-  <a class="skip-link" href="#main">Skip to main content</a>
+<body data-theme="light">
 
-  <header class="site-header">
-    <h1>Scooter Rebalancing</h1>
-    <nav aria-label="Views">
-      <ul>
-        <li><a href="#live" data-view="live" aria-current="page">Live simulation</a></li>
-        <li><a href="#benchmark" data-view="benchmark">Algorithm benchmark</a></li>
-        <li><a href="#fleet" data-view="fleet">Fleet size</a></li>
-        <li><a href="#day" data-view="day">Full day</a></li>
-      </ul>
-    </nav>
-  </header>
+<a class="skip" href="#sidebar">Skip to benchmark controls</a>
+<div id="canvas-wrap">
+  <div id="topbar">
+    <h1 class="brand"><span class="dot" aria-hidden="true"></span>Scooter Rebalancer</h1>
+    <button id="btn-play">▶ Start</button>
+    <button id="btn-reset" class="secondary">↺ Reset</button>
+    <div class="badge">Case: <b id="lbl-case">—</b></div>
+    <div class="badge">Solution: <b id="lbl-solution">—</b></div>
+    <div class="badge">Reroutes: <b id="lbl-reroutes">—</b></div>
+    <div class="badge">Period: <span class="pill" id="lbl-period">morning</span></div>
+    <div class="badge">Deadline: <b id="lbl-deadline">180</b> min</div>
+    <div class="badge">Time: <b id="lbl-time">0.0</b> min</div>
+    <div class="badge"><label for="sel-speed">Speed</label>
+      <select id="sel-speed">
+        <option value="1">1x</option>
+        <option value="5" selected>5x</option>
+        <option value="15">15x</option>
+        <option value="40">40x</option>
+        <option value="100">100x</option>
+      </select>
+    </div>
+    <div class="badge"><label for="sel-theme">Theme</label>
+      <select id="sel-theme">
+        <option value="auto" selected>Auto</option>
+        <option value="morning">Morning</option>
+        <option value="light">Day</option>
+        <option value="evening">Evening</option>
+        <option value="dark">Night</option>
+      </select>
+    </div>
+    <div class="spacer"></div>
+    <button id="btn-focus" class="secondary">Hide panels</button>
+  </div>
+  <canvas id="map" aria-hidden="true"></canvas>
+  <div id="viewctl">
+    <button id="vc-in" class="secondary" aria-label="Zoom in" title="Zoom in">＋</button>
+    <button id="vc-out" class="secondary" aria-label="Zoom out" title="Zoom out">−</button>
+    <button id="vc-fit" class="secondary" aria-label="Fit to screen" title="Fit to screen">⤢</button>
+  </div>
+  <button id="btn-show-ui" class="secondary">Show panels</button>
+</div>
 
-  <!-- The only live regions on the page. They must exist before any message. -->
-  <div id="status" class="visually-hidden" role="status" aria-atomic="true"></div>
-  <div id="alert" class="alert" role="alert"></div>
-
-  <main id="main" tabindex="-1">
-    <!-- Live simulation -->
-    <section id="view-live" aria-labelledby="live-title">
-      <h2 id="live-title" tabindex="-1">Live simulation</h2>
-
-      <form id="plan-form" class="toolbar" novalidate>
-        <div class="field">
-          <label for="plan-group">Scenario group</label>
-          <select id="plan-group"></select>
-        </div>
-        <div class="field field-wide">
-          <label for="plan-scenario">Scenario</label>
-          <select id="plan-scenario" name="scenario_id"></select>
-          <span id="plan-scenario-error" class="error" hidden></span>
-        </div>
-        <div class="field">
-          <label for="plan-algorithm">Algorithm</label>
-          <select id="plan-algorithm" name="algorithm">
-            <option value="sa">Simulated Annealing</option>
-            <option value="tabu">Tabu Search</option>
-            <option value="greedy">Greedy</option>
-          </select>
-        </div>
-        <div class="field" id="plan-vans-field">
-          <label for="plan-vans">Vans</label>
-          <select id="plan-vans" name="vans">
-            <option>2</option><option>3</option><option>4</option><option>5</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="plan-seed">Seed</label>
-          <input id="plan-seed" name="seed" type="number" min="0" max="1000000" step="1"
-                 value="1" required aria-describedby="plan-seed-help">
-          <span id="plan-seed-help" class="help">Same seed, same result</span>
-          <span id="plan-seed-error" class="error" hidden></span>
-        </div>
-        <fieldset class="checks" id="plan-events-field">
-          <legend>Road events</legend>
-          <label><input type="checkbox" name="random_accidents"> Random accidents</label>
-          <label><input type="checkbox" name="scripted_events"> Scripted closures</label>
-        </fieldset>
-        <button class="primary" type="submit">Build plan</button>
-        <div class="run-state" data-run-state></div>
-      </form>
-      <p id="scenario-summary" class="summary"></p>
-
-      <p id="live-empty" class="empty">Choose a scenario and build a plan. The vans and their
-        routes will appear here.</p>
-
-      <div id="live-results" hidden>
-        <p id="plan-name" class="plan-name"></p>
-        <div class="live-grid">
-          <div class="map-panel">
-            <div class="map-scroll" data-scroll-region data-label="City map">
-              <svg id="map" role="img" aria-labelledby="map-title" aria-describedby="map-help">
-                <title id="map-title">Map</title>
-              </svg>
-            </div>
-            <p id="map-help" class="help">Click a road to close or reopen it, or use the road
-              controls next to the map. The tables below show the same data as the map.</p>
-            <ul id="van-legend" class="legend" role="list" aria-label="Van routes on the map"></ul>
-            <ul class="legend" role="list" aria-label="Map symbols">
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-surplus" cx="12" cy="12" r="11"/><text class="zone-text on-dark" x="12" y="12">+4</text></svg> Surplus, pick up</li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="zone-deficit" x="2" y="2" width="20" height="20"/><text class="zone-text" x="12" y="12">−4</text></svg> Deficit, drop off</li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="zone-balanced" cx="12" cy="12" r="8"/><text class="zone-text" x="12" y="12">0</text></svg> Balanced</li>
-              <li id="depot-legend" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="depot" d="M12 2L22 12L12 22L2 12Z"/></svg> Depot</li>
-              <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-closed" d="M1 12H35"/><path class="closed-x" d="M12 6l12 12M24 6L12 18"/></svg> Closed road</li>
-              <li><svg viewBox="0 0 36 24" class="wide" aria-hidden="true"><path class="road-highlight-edge" d="M12 12H24"/><path class="road-highlight" d="M12 12H24"/></svg> Selected road</li>
-              <li><svg viewBox="0 0 24 24" aria-hidden="true"><path class="jam-sign" d="M12 2L23 21H1Z"/><text class="jam-text" x="12" y="15">!</text></svg> Slow traffic, with the word Accident at its cause</li>
-            </ul>
-          </div>
-
-          <div class="control-panel">
-            <div class="clock-row">
-              <p class="clock"><span class="visually-hidden">Simulation time </span><span id="clock">00:00</span></p>
-              <p id="clock-note" class="clock-note"></p>
-            </div>
-            <div class="playback" role="group" aria-label="Playback">
-              <button id="play" class="primary" type="button">Play</button>
-              <button id="step" type="button">Step 1 min</button>
-              <button id="reset" type="button" aria-describedby="reset-help">Reset</button>
-              <div class="field inline">
-                <label for="speed">Speed</label>
-                <select id="speed">
-                  <option value="1">1 min/s</option>
-                  <option value="2" selected>2 min/s</option>
-                  <option value="5">5 min/s</option>
-                </select>
-              </div>
-            </div>
-            <p id="live-error" class="error" hidden></p>
-            <p id="reset-help" class="help">Reset returns to the first plan and reopens all roads
-              closed during the simulation.</p>
-
-            <dl class="metrics">
-              <div><dt>Total distance</dt><dd><span id="m-km"></span> km</dd></div>
-              <div><dt>Longest van time</dt><dd><span id="m-time"></span> min</dd></div>
-              <div><dt>Missing after plan</dt><dd><span id="m-missing"></span></dd></div>
-              <div id="m-uncollected-box" hidden><dt>Not collected after plan</dt><dd><span id="m-uncollected"></span></dd></div>
-              <div id="m-score-box" hidden><dt>Official score, first plan (lower is better)</dt><dd><span id="m-score"></span></dd></div>
-            </dl>
-            <p id="score-help" class="help" hidden>Closures are our extension to the benchmark.
-              They have no official score, so the score stays the same after a replan.</p>
-
-            <section class="road-control" aria-labelledby="road-title">
-              <h3 id="road-title">Road events</h3>
-              <div class="field">
-                <label for="road">Road</label>
-                <select id="road"></select>
-              </div>
-              <div class="road-actions">
-                <div class="field">
-                  <label for="reason">Reason</label>
-                  <select id="reason">
-                    <option value="accident">Accident</option>
-                    <option value="road repairs">Road repairs</option>
-                  </select>
-                </div>
-                <button id="road-button" type="button" aria-describedby="road-state">Close road</button>
-              </div>
-              <p id="road-state" class="help"></p>
-            </section>
-
-            <section aria-labelledby="replan-title">
-              <h3 id="replan-title">Latest replan</h3>
-              <p id="replan-text" class="replan-text"></p>
-              <div id="replan-table"></div>
-            </section>
-          </div>
-        </div>
-
-        <section aria-labelledby="timeline-title">
-          <h3 id="timeline-title">Van loads until the deadline</h3>
-          <figure class="chart">
-            <div class="chart-scroll" data-scroll-region data-label="Van load chart">
-              <svg id="timeline" role="img" aria-labelledby="timeline-name"></svg>
-            </div>
-            <figcaption id="timeline-caption"></figcaption>
-          </figure>
-        </section>
-
-        <section aria-labelledby="allocation-title">
-          <h3 id="allocation-title">Allocation plan</h3>
-          <div id="allocation"></div>
-        </section>
-
-        <div class="two-columns">
-          <section aria-labelledby="log-title">
-            <h3 id="log-title">Event log</h3>
-            <div id="log-scroll" class="log" data-scroll-region data-label="Event log">
-              <ol id="log" role="list"></ol>
-            </div>
-          </section>
-          <section aria-labelledby="unserved-title">
-            <h3 id="unserved-title">Zones the plan cannot fully serve</h3>
-            <div id="unserved"></div>
-          </section>
-        </div>
-
-        <section aria-labelledby="routes-title">
-          <h3 id="routes-title">Route sheets</h3>
-          <div id="routes" class="route-sheets"></div>
-        </section>
-
-        <div class="two-columns">
-          <section aria-labelledby="zones-title">
-            <h3 id="zones-title">Zones</h3>
-            <div id="zones" class="tall"></div>
-          </section>
-          <section aria-labelledby="roads-title">
-            <h3 id="roads-title">Closed and slow roads</h3>
-            <div id="roads"></div>
-          </section>
-        </div>
+<main id="sidebar" tabindex="-1">
+  <div class="card">
+    <h2>Benchmark v2 input</h2>
+    <div id="server-fields" class="fields" hidden>
+      <label>Benchmark case <select id="sel-case"></select></label>
+      <div class="split">
+        <label>Algorithm <select id="sel-algorithm">
+          <option value="greedy">Greedy</option>
+          <option value="sa">Simulated Annealing</option>
+          <option value="tabu">Tabu Search</option>
+        </select></label>
+        <label>Seed <input type="number" id="in-seed" value="1" min="0" step="1"></label>
       </div>
-    </section>
+      <button id="btn-solve">Solve case</button>
+    </div>
+    <div class="file-row">
+      <label class="file-btn">📂 Case JSON<input type="file" id="in-case" accept=".json"></label>
+      <label class="file-btn">🚚 Solution JSON<input type="file" id="in-sol" accept=".json"></label>
+    </div>
+    <div class="file-row">
+      <label class="file-btn">⟳ Reroute log (optional)<input type="file" id="in-reroutes" accept=".json"></label>
+    </div>
+    <div id="run-status" class="status" role="status"></div>
+    <div id="err-box" class="error-banner" role="alert"></div>
+  </div>
 
-    <!-- Algorithm benchmark -->
-    <section id="view-benchmark" aria-labelledby="benchmark-title" hidden>
-      <h2 id="benchmark-title" tabindex="-1">Algorithm benchmark</h2>
-      <p class="summary">Greedy, Simulated Annealing and Tabu Search solve the same scenario. For
-        cases of the shared benchmark, the scores come from its official evaluator. For the Miami
-        demo, each best plan is also simulated with the scripted road closures.</p>
-      <form id="benchmark-form" class="toolbar">
-        <div class="field">
-          <label for="benchmark-group">Scenario group</label>
-          <select id="benchmark-group"></select>
-        </div>
-        <div class="field field-wide">
-          <label for="benchmark-scenario">Scenario</label>
-          <select id="benchmark-scenario" name="scenario_id"></select>
-        </div>
-        <div class="field">
-          <label for="benchmark-runs">Runs per algorithm</label>
-          <select id="benchmark-runs" name="runs">
-            <option>1</option><option selected>3</option><option>5</option>
-          </select>
-        </div>
-        <button class="primary" type="submit">Run benchmark</button>
-        <div class="run-state" data-run-state></div>
-      </form>
-      <div id="benchmark-results" class="results"></div>
+  <div class="card">
+    <h2>Road closures</h2>
+    <div class="fields">
+      <label>Road <select id="sel-road"></select></label>
+      <div class="row-btns">
+        <button id="btn-close-road" class="secondary">Close road at current time</button>
+        <button id="btn-clear-roads" class="secondary">Clear added closures</button>
+      </div>
+    </div>
+  </div>
 
-      <section class="results" aria-labelledby="saved-title">
-        <h3 id="saved-title">Saved results of all benchmark cases</h3>
-        <p id="saved-note" class="summary">Loading saved results.</p>
-        <div id="saved-level-field" class="field field-wide" hidden>
-          <label for="saved-level">Level of the saved results</label>
-          <select id="saved-level"></select>
-        </div>
-        <div id="saved-table"></div>
-      </section>
-    </section>
+  <div id="fleet-card" class="card" hidden>
+    <h2>Fleet comparison</h2>
+    <button id="btn-fleet" class="secondary">Compare 2–5 vans</button>
+    <div id="fleet-results"></div>
+  </div>
 
-    <!-- Fleet size -->
-    <section id="view-fleet" aria-labelledby="fleet-title" hidden>
-      <h2 id="fleet-title" tabindex="-1">Fleet size</h2>
-      <p class="summary">The same scenario with 2, 3, 4 and 5 vans. Each result is the best of
-        three runs without road events. For 3 to 5 vans, it can also be the previous fleet's best
-        plan with one extra van idle. For benchmark cases these are what-if fleets: the results
-        are not official scores, because the real case has its own fleet.</p>
-      <form id="fleet-form" class="toolbar">
-        <div class="field">
-          <label for="fleet-group">Scenario group</label>
-          <select id="fleet-group"></select>
-        </div>
-        <div class="field field-wide">
-          <label for="fleet-scenario">Scenario</label>
-          <select id="fleet-scenario" name="scenario_id"></select>
-        </div>
-        <div class="field">
-          <label for="fleet-algorithm">Algorithm</label>
-          <select id="fleet-algorithm" name="algorithm">
-            <option value="sa">Simulated Annealing</option>
-            <option value="tabu">Tabu Search</option>
-            <option value="greedy">Greedy</option>
-          </select>
-        </div>
-        <button class="primary" type="submit">Compare fleets</button>
-        <div class="run-state" data-run-state></div>
-      </form>
-      <div id="fleet-results" class="results"></div>
-    </section>
+  <div class="card">
+    <h2>Benchmark results</h2>
+    <div class="metric-grid">
+      <div class="metric">
+        <div class="val" id="m-complete" style="color:var(--green)">—</div>
+        <div class="lbl">Complete</div>
+        <div class="sub" id="m-complete-sub">unmet 0 · served · empty</div>
+      </div>
+      <div class="metric">
+        <div class="val" id="m-makespan" style="color:var(--accent)">0.0 min</div>
+        <div class="lbl">Metric 1 · max van time</div>
+        <div class="sub" id="m-makespan-sub">live: 0.0 min</div>
+      </div>
+      <div class="metric">
+        <div class="val" id="m-dist" style="color:var(--text)">0.0 km</div>
+        <div class="lbl">Metric 2 · total distance</div>
+      </div>
+      <div class="metric">
+        <div class="val" id="m-unmet" style="color:var(--red)">0</div>
+        <div class="lbl">Unmet target</div>
+        <div class="sub" id="m-unmet-sub">coverage 100%</div>
+      </div>
+      <div class="metric">
+        <div class="val" id="m-reroutes" style="color:var(--amber)">0</div>
+        <div class="lbl">Reroutes</div>
+        <div class="sub" id="m-reroutes-sub">due to closures</div>
+      </div>
+    </div>
+  </div>
 
-    <!-- Full day -->
-    <section id="view-day" aria-labelledby="day-title" hidden>
-      <h2 id="day-title" tabindex="-1">Full day</h2>
-      <p class="summary">Customers ride in every time slot. The vans rebalance the city before the
-        next slot starts. The same trip requests are also replayed without any vans.</p>
-      <form id="day-form" class="toolbar">
-        <div class="field">
-          <label for="day-scooters">Scooters</label>
-          <select id="day-scooters" name="scooters">
-            <option>150</option><option selected>180</option><option>200</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="day-vans">Vans</label>
-          <select id="day-vans" name="vans">
-            <option>2</option><option selected>3</option><option>4</option><option>5</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="day-algorithm">Algorithm</label>
-          <select id="day-algorithm" name="algorithm">
-            <option value="sa">Simulated Annealing</option>
-            <option value="tabu">Tabu Search</option>
-            <option value="greedy">Greedy</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="day-seed">Day</label>
-          <select id="day-seed" name="seed">
-            <option value="1">Day 1</option><option value="2">Day 2</option>
-            <option value="3">Day 3</option>
-          </select>
-        </div>
-        <fieldset class="checks">
-          <legend>Road events</legend>
-          <label><input type="checkbox" name="random_accidents" checked> Random accidents</label>
-        </fieldset>
-        <button class="primary" type="submit">Simulate day</button>
-        <div class="run-state" data-run-state></div>
-      </form>
-      <div id="day-results" class="results"></div>
-    </section>
-  </main>
+  <div class="card">
+    <h2>Legend</h2>
+    <div class="legend">
+      <div class="li">
+        <svg width="22" height="18" viewBox="0 0 22 18"><circle cx="11" cy="9" r="7.5" fill="none" stroke="#16a34a" stroke-width="3"/><circle cx="11" cy="9" r="2" fill="#16a34a"/></svg>
+        Balanced
+      </div>
+      <div class="li">
+        <svg width="22" height="18" viewBox="0 0 22 18"><circle cx="11" cy="9" r="3" fill="#64748b"/></svg>
+        Intersection (no station)
+      </div>
+      <div class="li">
+        <svg width="22" height="18" viewBox="0 0 22 18"><circle cx="11" cy="9" r="7.5" fill="none" stroke="#ef4444" stroke-width="3"/><circle cx="11" cy="9" r="2" fill="#ef4444"/></svg>
+        Deficit (needs scooters)
+      </div>
+      <div class="li">
+        <svg width="24" height="18" viewBox="0 0 24 18"><rect x="1" y="5" width="12" height="7" rx="1.5" fill="#fb923c"/><path d="M13 7h4l3 3v2h-7z" fill="#fb923c"/><circle cx="5" cy="13" r="2" fill="#111827"/><circle cx="16" cy="13" r="2" fill="#111827"/></svg>
+        Truck
+      </div>
+      <div class="li">
+        <svg width="22" height="18" viewBox="0 0 22 18"><circle cx="11" cy="9" r="7.5" fill="none" stroke="#2563eb" stroke-width="3"/><circle cx="11" cy="9" r="2" fill="#2563eb"/></svg>
+        Surplus (extra scooters)
+      </div>
+      <div class="li">
+        <svg width="22" height="18" viewBox="0 0 22 18"><path d="M2 9h18" stroke="#ff2b2b" stroke-width="3.5" stroke-dasharray="4 3"/></svg>
+        Closed road
+      </div>
+      <div class="li"><span style="color:#f59e0b;font-weight:800;font-size:16px;width:22px;text-align:center;display:inline-block">⟳</span>Reroute</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Allocation plan</h2>
+    <div id="alloc-plan"><div class="empty-note">No plan.</div></div>
+  </div>
+
+  <div class="card routes">
+    <h2 id="route-title">Route sheets</h2>
+    <div id="route-sheets" role="region" aria-labelledby="route-title" tabindex="0"></div>
+  </div>
+</main>
+
+<script>
+"use strict";
+/* =========================================================================
+   Scooter rebalancing visualizer — benchmarks_v2 (weighted road graph).
+   Case   : nodes / edges / stations / trucks / events
+   Solution: { "routes": [ { "truck_id", "stops": [ {station_id, pickup, drop, edge_ids?} ] } ] }
+    ========================================================================= */
+
+function dict() { return Object.create(null); }
+function idx(items) {
+  const result = dict();
+  for (const item of items || []) result[item.id] = item;
+  return result;
+}
+const byId = id => document.getElementById(id);
+function escapeHTML(value) {
+  const chars = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
+  return String(value).replace(/[&<>"']/g, ch => chars[ch]);
+}
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function cssVar(name) { return getComputedStyle(document.body).getPropertyValue(name).trim(); }
+function isDarkTheme() { return currentTheme === "evening" || currentTheme === "dark"; }
+function roundRectPath(c, x, y, w, h, r) {
+  if (typeof c.roundRect === "function") { c.beginPath(); c.roundRect(x, y, w, h, r); return; }
+  c.beginPath();
+  c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+  c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+/* ------------------------------ theme ------------------------------ */
+const PERIOD_THEME = { morning: "morning", daytime: "light", evening: "evening", night: "dark" };
+const STATUS = { green: "#16a34a", red: "#ef4444", blue: "#2563eb" };
+const TRUCK_PALETTE = ["#fb923c", "#f472b6", "#34d399", "#60a5fa", "#c084fc", "#22d3ee"];
+const ACTION_MS = 900; // real-time duration of the station action highlight
+function truckColor(i) { return TRUCK_PALETTE[i % TRUCK_PALETTE.length]; }
+function resolveTheme() { return themeMode === "auto" ? (PERIOD_THEME[caseData && caseData.period] || "light") : themeMode; }
+function applyTheme() {
+  currentTheme = resolveTheme();
+  document.body.setAttribute("data-theme", currentTheme);
+  updateUI(); draw();
+}
+
+/* ------------------------------ graph ------------------------------ */
+let NODES = {}, EDGES = {}, OUT = {}, ROADPAIRS = [], STATION_BY_NODE = {};
+function ensureCoords(c) {
+  const ns = c.nodes || [];
+  const allHave = ns.length && ns.every(n => Number.isFinite(n.x_km) && Number.isFinite(n.y_km));
+  if (allHave) return;
+  const n = ns.length, cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+  ns.forEach((node, i) => { node.x_km = (i % cols) * 1.0; node.y_km = Math.floor(i / cols) * 1.0; });
+}
+function buildGraph(c) {
+  NODES = idx(c.nodes); EDGES = idx(c.edges); OUT = dict();
+  (c.edges || []).forEach(e => { (OUT[e.from] = OUT[e.from] || []).push(e); });
+  const map = new Map();
+  (c.edges || []).forEach(e => {
+    const k = e.from < e.to ? e.from + "|" + e.to : e.to + "|" + e.from;
+    if (!map.has(k)) map.set(k, { a: e.from, b: e.to, ids: [] });
+    map.get(k).ids.push(e.id);
+  });
+  ROADPAIRS = [...map.values()];
+  STATION_BY_NODE = dict();
+  (c.stations || []).forEach(s => { STATION_BY_NODE[s.node_id] = s; });
+}
+function fastestPath(source, target, closed, period) {
+  if (source === target) return { edges: [], minutes: 0, km: 0 };
+  if (!NODES[source] || !NODES[target]) return null;
+  const dist = dict(), prevEdge = dict(), prevNode = dict();
+  const heap = [[0, 0, source]]; dist[source] = [0, 0];
+  while (heap.length) {
+    let bi = 0;
+    for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0] || (heap[i][0] === heap[bi][0] && (heap[i][1] < heap[bi][1] || (heap[i][1] === heap[bi][1] && heap[i][2] < heap[bi][2])))) bi = i;
+    const cur0 = heap.splice(bi, 1)[0];
+    const m = cur0[0], k = cur0[1], node = cur0[2];
+    const best = dist[node];
+    if (!best || best[0] !== m || best[1] !== k) continue;
+    if (node === target) {
+      const edges = []; let cur = target;
+      while (cur !== source) { const e = prevEdge[cur]; edges.unshift(e.id); cur = prevNode[cur]; }
+      return { edges: edges, minutes: m, km: k };
+    }
+    const outs = OUT[node] || [];
+    for (let j = 0; j < outs.length; j++) {
+      const e = outs[j];
+      if (closed.has(e.id)) continue;
+      const nm = m + e.travel_minutes[period], nk = k + e.distance_km;
+      const cur = dist[e.to];
+      if (!cur || nm < cur[0] || (nm === cur[0] && nk < cur[1])) {
+        dist[e.to] = [nm, nk]; prevEdge[e.to] = e; prevNode[e.to] = node; heap.push([nm, nk, e.to]);
+      }
+    }
+  }
+  return null;
+}
+
+/* Offline replay for imported solutions when the planner server is unavailable. */
+function evaluateV2(c, solution, events) {
+  try {
+    const stations = idx(c.stations);
+    const trucks = idx(c.trucks);
+    const period = c.period;
+    if (!Array.isArray(solution.routes) || Object.keys(solution).length !== 1)
+      throw new Error("Solution must contain only a routes list.");
+    const plans = dict();
+    for (const route of solution.routes) {
+      if (!Array.isArray(route.stops) || Object.keys(route).length !== 2)
+        throw new Error("Expected truck_id and stops.");
+      const tid = route.truck_id;
+      if (!trucks[tid]) throw new Error("Unknown truck: " + tid);
+      if (plans[tid]) throw new Error("Repeated truck: " + tid);
+      for (const stop of route.stops) {
+        if (!stations[stop.station_id] || Object.keys(stop).some(
+          key => !["station_id", "pickup", "drop", "edge_ids"].includes(key)
+        )) throw new Error("Invalid stop fields or station.");
+        for (const key of ["pickup", "drop"]) {
+          if (Object.hasOwn(stop, key) && (!Number.isInteger(stop[key]) || stop[key] < 0))
+            throw new Error("Pickup and drop must be nonnegative integers.");
+        }
+        if (Object.hasOwn(stop, "edge_ids") &&
+            (!Array.isArray(stop.edge_ids) || stop.edge_ids.some(id => typeof id !== "string")))
+          throw new Error("edge_ids must be an array of road IDs.");
+      }
+      plans[tid] = route.stops;
+    }
+    const stock = dict(); Object.keys(stations).forEach(sid => { stock[sid] = stations[sid].available; });
+    const states = dict(), heap = [];
+    for (const tid of Object.keys(trucks)) {
+      const t = trucks[tid];
+      states[tid] = { truck_id: tid, node: t.start_node_id, load: t.initial_load || 0, distance_km: 0, minutes: 0,
+        edge_ids: [], traversals: [], visits: [], stop_index: 0, leg_edge_index: 0, previous_route: null, reroutes: [], unserved_stops: [] };
+      heap.push([0, tid]);
+    }
+    const ev = [...events].sort((a, b) => a.at_minute - b.at_minute);
+    const closed = new Set(); let nextEvent = 0;
+    const pop = () => { let bi = 0; for (let i = 1; i < heap.length; i++) if (heap[i][0] < heap[bi][0] || (heap[i][0] === heap[bi][0] && heap[i][1] < heap[bi][1])) bi = i; return heap.splice(bi, 1)[0]; };
+    let guard = 0;
+    while (heap.length && guard++ < 200000) {
+      const item = pop();
+      const minute = item[0], tid = item[1];
+      while (nextEvent < ev.length && ev[nextEvent].at_minute <= minute + 1e-9) {
+        for (const id of ev[nextEvent].edge_ids) closed.add(id);
+        nextEvent++;
+      }
+      const st = states[tid];
+      const stops = plans[tid] || [];
+      st.minutes = minute;
+      while (st.stop_index < stops.length) {
+        const stop = stops[st.stop_index];
+        const sid = stop.station_id;
+        if (!stations[sid]) throw new Error("Unknown station: " + sid);
+        const target = stations[sid].node_id;
+        const current = st.node;
+        let remaining;
+        if (Array.isArray(stop.edge_ids)) {
+          remaining = stop.edge_ids.slice(st.leg_edge_index);
+          if (remaining.length === 0 && current !== target) throw new Error(tid + ": path does not reach " + sid);
+        } else {
+          const p = fastestPath(current, target, closed, period);
+          remaining = p ? p.edges : null;
+          const previous = st.previous_route;
+          if (previous !== null && previous.some(id => closed.has(id))) {
+            st.reroutes.push({ at_minute: minute, node_id: current, station_id: sid,
+              closed_edge_ids: [...new Set(previous.filter(id => closed.has(id)))].sort(),
+              new_edge_ids: remaining ? [...remaining] : null });
+          }
+        }
+        if (remaining === null) { st.unserved_stops = stops.slice(st.stop_index).map(s => s.station_id); break; }
+        if (remaining.length) {
+          const edge = EDGES[remaining[0]];
+          if (!edge || edge.from !== current || closed.has(edge.id)) throw new Error(tid + ": invalid or closed edge " + remaining[0] + " at minute " + minute);
+          const arrival = minute + edge.travel_minutes[period];
+          if (arrival > c.deadline_minutes + 1e-9) throw new Error(tid + ": deadline exceeded");
+          st.edge_ids.push(edge.id);
+          st.traversals.push({ edge_id: edge.id, depart_minute: minute, arrive_minute: arrival });
+          st.distance_km += edge.distance_km;
+          st.node = edge.to; st.leg_edge_index++;
+          st.previous_route = remaining.slice(1);
+          heap.push([arrival, tid]);
+          break;
+        }
+        const pickup = stop.pickup || 0, drop = stop.drop || 0;
+        if (drop > st.load || pickup > stock[sid] + drop) throw new Error(tid + ": insufficient stock or load at " + sid);
+        const load = st.load - drop + pickup;
+        if (load > trucks[tid].capacity) throw new Error(tid + ": capacity exceeded");
+        stock[sid] += drop - pickup; st.load = load;
+        st.visits.push({ station_id: sid, at_minute: minute, pickup: pickup, drop: drop, load_after: load, edges_traversed: st.edge_ids.length });
+        st.stop_index++; st.leg_edge_index = 0; st.previous_route = null;
+      }
+    }
+    const stList = Object.values(stations);
+    const target = stList.reduce((a, s) => a + s.target, 0);
+    const unmet = stList.reduce((a, s) => a + Math.max(0, s.target - stock[s.id]), 0);
+    const routeList = Object.values(states);
+    const makespan = routeList.reduce((m, r) => Math.max(m, r.minutes), 0);
+    const distance = routeList.reduce((s, r) => s + r.distance_km, 0);
+    const vehMin = routeList.reduce((s, r) => s + r.minutes, 0);
+    const reroutes = routeList.reduce((s, r) => s + r.reroutes.length, 0);
+    const complete = unmet === 0 && routeList.every(r => r.unserved_stops.length === 0 && r.load === 0);
+    return { ok: true, metrics: { unmet_target: unmet, target_coverage: target ? 1 - unmet / target : 1,
+      makespan_minutes: makespan, distance_km: distance, vehicle_minutes: vehMin, reroute_count: reroutes, complete: complete },
+      states: states, stations: stations };
+  } catch (e) { return { ok: false, error: e.message }; }
+}
+
+/* ------------------------------ state ------------------------------ */
+const hosted = location.protocol !== "file:";
+const PRESTART_CLOSURE_MIN = 0.001; // v2 requires closure times to be positive.
+let baseCase = null;
+let caseData = null;
+let addedEvents = [];
+let serverEvaluation = null;
+let solvedWith = null;
+let busy = false;
+let solutionData = null;
+let solutionName = "—";
+let rerouteLog = [];
+let rerouteName = "—";
+let simResult = { ok: false, error: "not built", states: {} };
+let effectiveEvents = [];
+let stationTimeline = dict();
+let simTime = 0, isRunning = false, lastTs = null;
+let prevSimTime = -0.001, activeActions = [];
+let themeMode = "auto", currentTheme = "light";
+let view = { scale: 1, panX: 0, panY: 0 };
+let drag = { active: false, moved: false, sx: 0, sy: 0, panX: 0, panY: 0 };
+let mouse = { x: -1, y: -1, node: null };
+
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+
+/* ------------------------------ build / simulate ------------------------------ */
+function buildTimelines() {
+  stationTimeline = dict();
+  ((caseData && caseData.stations) || []).forEach(s => { stationTimeline[s.id] = []; });
+  if (!simResult.ok) return;
+  Object.values(simResult.states).forEach(st => {
+    st.visits.forEach(v => {
+      (stationTimeline[v.station_id] = stationTimeline[v.station_id] || []).push({ at: v.at_minute, delta: v.drop - v.pickup });
+    });
+  });
+  Object.values(stationTimeline).forEach(arr => arr.sort((a, b) => a.at - b.at));
+}
+function stationInitial(sid) { const s = ((caseData && caseData.stations) || []).find(x => x.id === sid); return s ? s.available : 0; }
+function liveAvailable(sid, t) {
+  let v = stationInitial(sid);
+  const arr = stationTimeline[sid] || [];
+  for (let i = 0; i < arr.length; i++) { if (arr[i].at <= t + 1e-9) v += arr[i].delta; else break; }
+  return v;
+}
+function closedAt(t) {
+  const s = new Set();
+  for (const ev of effectiveEvents) { if (ev.at_minute <= t + 1e-9) { for (const id of ev.edge_ids) s.add(id); } else break; }
+  return s;
+}
+function evaluationState(evaluation) {
+  const states = dict();
+  for (const route of evaluation.routes) states[route.truck_id] = {...route, reroutes: [...route.reroutes]};
+  return {ok: true, metrics: {...evaluation}, states};
+}
+function rebuild() {
+  try {
+    if (!caseData) {
+      NODES = {}; EDGES = {}; OUT = {}; ROADPAIRS = []; STATION_BY_NODE = {}; stationTimeline = dict();
+      simResult = { ok: false, error: "no case loaded", states: {} };
+    } else {
+      ensureCoords(caseData);
+      buildGraph(caseData);
+      effectiveEvents = [...caseData.events].sort((a, b) => a.at_minute - b.at_minute);
+      if (!solutionData) {
+        simResult = { ok: false, error: "no solution loaded", states: {}, stations: {} };
+      } else {
+        simResult = serverEvaluation ? evaluationState(serverEvaluation) : evaluateV2(caseData, solutionData, effectiveEvents);
+        attachReroutes();
+      }
+      buildTimelines();
+    }
+  } catch (err) {
+    simResult = { ok: false, error: "rebuild: " + err.message, states: {} };
+  }
+  updateUI(); draw();
+}
+function attachReroutes() {
+  if (!simResult.ok) return;
+  (rerouteLog || []).forEach(r => {
+    const st = simResult.states[r.truck_id];
+    if (!st) return;
+    st.reroutes.push(r);
+  });
+  simResult.metrics.reroute_count = Object.values(simResult.states)
+    .reduce((s, st) => s + st.reroutes.length, 0);
+}
+function initSim(time = 0) {
+  pausePlayback();
+  simTime = time;
+  prevSimTime = time ? time : -0.001;
+  activeActions = [];
+  document.getElementById("btn-play").textContent = "▶ Start";
+  document.getElementById("lbl-case").textContent = caseData ? (caseData.id || "custom") : "—";
+  document.getElementById("lbl-solution").textContent = solutionName || "—";
+  document.getElementById("lbl-reroutes").textContent = rerouteName || "—";
+  document.getElementById("lbl-period").textContent = caseData ? (caseData.period || "-") : "—";
+  document.getElementById("lbl-deadline").textContent = (caseData && caseData.deadline_minutes != null) ? caseData.deadline_minutes : "—";
+  rebuild();
+  applyTheme();
+  refreshControls();
+}
+
+/* ------------------------------ timeline sampling ------------------------------ */
+function truckSample(st, t) {
+  const trav = st.traversals;
+  if (!trav.length) { const n = NODES[st.node]; return n ? { x: n.x_km, y: n.y_km } : { x: 0, y: 0 }; }
+  if (t < trav[0].depart_minute) { const e = EDGES[trav[0].edge_id]; const n = NODES[e.from]; return { x: n.x_km, y: n.y_km }; }
+  for (let i = 0; i < trav.length; i++) {
+    const tr = trav[i], e = EDGES[tr.edge_id];
+    if (t < tr.arrive_minute) {
+      const a = NODES[e.from], b = NODES[e.to];
+      const span = Math.max(1e-9, tr.arrive_minute - tr.depart_minute);
+      const r = clamp((t - tr.depart_minute) / span, 0, 1);
+      return { x: a.x_km + (b.x_km - a.x_km) * r, y: a.y_km + (b.y_km - a.y_km) * r };
+    }
+  }
+  const last = EDGES[trav[trav.length - 1].edge_id]; const n = NODES[last.to];
+  return { x: n.x_km, y: n.y_km };
+}
+function truckLoad(st, t) { let load = 0; for (const v of st.visits) { if (v.at_minute <= t + 1e-9) load = v.load_after; else break; } return load; }
+function truckActiveIndex(st, t) { for (let i = 0; i < st.visits.length; i++) if (st.visits[i].at_minute > t + 1e-9) return i; return st.visits.length; }
+
+/* ------------------------------ rendering ------------------------------ */
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.parentElement.clientWidth, h = canvas.parentElement.clientHeight;
+  canvas.width = Math.max(1, Math.floor(w * dpr)); canvas.height = Math.max(1, Math.floor(h * dpr));
+  canvas.style.width = w + "px"; canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function getTransform() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  const pts = Object.values(NODES);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  pts.forEach(p => { minX = Math.min(minX, p.x_km); maxX = Math.max(maxX, p.x_km); minY = Math.min(minY, p.y_km); maxY = Math.max(maxY, p.y_km); });
+  if (!isFinite(minX)) { minX = 0; maxX = 1; minY = 0; maxY = 1; }
+  const spanX = Math.max(1e-3, maxX - minX), spanY = Math.max(1e-3, maxY - minY);
+  const padX = 90, padTop = 100, padBot = 70;
+  const availW = Math.max(50, w - padX * 2), availH = Math.max(50, h - padTop - padBot);
+  const base = Math.min(availW / spanX, availH / spanY);
+  const offsetX = padX + (availW - spanX * base) / 2, offsetY = padTop + (availH - spanY * base) / 2;
+  const cx = w / 2, cy = h / 2, vs = view.scale;
+  return { scale: base * vs, toPx: (x, y) => {
+    const bx = offsetX + (x - minX) * base, by = h - (offsetY + (y - minY) * base);
+    return { x: (bx - cx) * vs + cx + view.panX, y: (by - cy) * vs + cy + view.panY };
+  } };
+}
+function baseRadius() { return clamp(52 / Math.sqrt(Math.max(1, Object.keys(NODES).length)), 6, 16); }
+
+function drawScooterIcon(c, cx, cy, s, color) {
+  c.strokeStyle = color; c.lineWidth = Math.max(1.3, s * 0.16); c.lineCap = "round"; c.lineJoin = "round";
+  const wr = s * 0.26;
+  c.beginPath(); c.arc(cx - s * 0.55, cy + s * 0.5, wr, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(cx + s * 0.55, cy + s * 0.5, wr, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.moveTo(cx - s * 0.5, cy + s * 0.2); c.lineTo(cx + s * 0.35, cy + s * 0.2); c.stroke();
+  c.beginPath(); c.moveTo(cx + s * 0.45, cy + s * 0.2); c.lineTo(cx + s * 0.52, cy - s * 0.55); c.stroke();
+  c.beginPath(); c.moveTo(cx + s * 0.28, cy - s * 0.55); c.lineTo(cx + s * 0.76, cy - s * 0.55); c.stroke();
+}
+function drawTruckIcon(c, cx, cy, W, color, outline, wheel) {
+  const H = W * 0.62, left = cx - W / 2, top = cy - H / 2, wheelR = W * 0.12;
+  c.fillStyle = wheel;
+  c.beginPath(); c.arc(left + W * 0.25, top + H, wheelR, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(left + W * 0.77, top + H, wheelR, 0, Math.PI * 2); c.fill();
+  c.fillStyle = color; c.strokeStyle = outline; c.lineWidth = Math.max(1, W * 0.02);
+  roundRectPath(c, left, top, W * 0.6, H * 0.74, W * 0.06); c.fill(); c.stroke();
+  c.beginPath();
+  c.moveTo(left + W * 0.62, top + H * 0.74); c.lineTo(left + W * 0.62, top + H * 0.22);
+  c.lineTo(left + W * 0.84, top + H * 0.22); c.lineTo(left + W, top + H * 0.5);
+  c.lineTo(left + W, top + H * 0.74); c.closePath(); c.fill(); c.stroke();
+}
+
+function drawInner() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  const col = { grid: cssVar("--grid"), text: cssVar("--text"), muted: cssVar("--muted"), soft: cssVar("--text-soft"),
+    nodeFill: cssVar("--node-fill"), surface: cssVar("--surface"), border: cssVar("--border"),
+    iconLine: cssVar("--icon-line"), wheel: cssVar("--wheel") };
+  const tr = getTransform();
+  const toPx = tr.toPx;
+  const vs = view.scale, R = baseRadius() * vs;
+  const closed = closedAt(simTime);
+  if (simTime < PRESTART_CLOSURE_MIN) {
+    for (const event of addedEvents) {
+      if (event.at_minute === PRESTART_CLOSURE_MIN) {
+        for (const id of event.edge_ids) closed.add(id);
+      }
+    }
+  }
+
+  // grid
+  ctx.strokeStyle = col.grid; ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 52) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+  for (let y = 0; y < h; y += 52) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+
+  // roads
+  const roadGray = isDarkTheme() ? "rgba(148,163,184,0.30)" : "rgba(100,116,139,0.26)";
+  const pulse = 0.72 + 0.28 * Math.sin(performance.now() / 360);
+  ROADPAIRS.forEach(pair => {
+    const a = NODES[pair.a], b = NODES[pair.b]; if (!a || !b) return;
+    const p1 = toPx(a.x_km, a.y_km), p2 = toPx(b.x_km, b.y_km);
+    const isClosed = pair.ids.some(id => closed.has(id));
+    if (isClosed) {
+      ctx.save();
+      ctx.strokeStyle = "#ff2b2b"; ctx.lineWidth = (4.5 + 1.6 * pulse) * vs; ctx.lineCap = "round";
+      ctx.shadowColor = "#ff2b2b"; ctx.shadowBlur = (14 + 12 * pulse) * vs; ctx.globalAlpha = 0.95;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = roadGray; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+  });
+
+  // van route trails (actual edges)
+  ((caseData && caseData.trucks) || []).forEach((t, i) => {
+    const st = simResult.states && simResult.states[t.id]; if (!st || !st.traversals.length) return;
+    ctx.strokeStyle = truckColor(i); ctx.globalAlpha = 0.72; ctx.lineWidth = 4 * vs; ctx.lineJoin = "round"; ctx.lineCap = "round";
+    ctx.beginPath();
+    let started = false;
+    st.traversals.forEach(tv => {
+      const e = EDGES[tv.edge_id]; if (!e) return;
+      const a = NODES[e.from], b = NODES[e.to]; if (!a || !b) return;
+      const pa = toPx(a.x_km, a.y_km), pb = toPx(b.x_km, b.y_km);
+      if (!started) { ctx.moveTo(pa.x, pa.y); started = true; }
+      ctx.lineTo(pb.x, pb.y);
+    });
+    ctx.stroke(); ctx.globalAlpha = 1;
+  });
+
+  // closed-road markers
+  ROADPAIRS.forEach(pair => {
+    if (!pair.ids.some(id => closed.has(id))) return;
+    const a = NODES[pair.a], b = NODES[pair.b];
+    const p1 = toPx(a.x_km, a.y_km), p2 = toPx(b.x_km, b.y_km);
+    const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2, br = 14 * vs;
+    ctx.beginPath(); ctx.arc(mx, my, br, 0, Math.PI * 2); ctx.fillStyle = "rgba(255,255,255,0.96)"; ctx.fill();
+    ctx.lineWidth = 2 * vs; ctx.strokeStyle = "#ff2b2b"; ctx.stroke();
+    ctx.font = Math.round(18 * vs) + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("⛔", mx, my + 1 * vs); ctx.textBaseline = "alphabetic";
+  });
+
+  // intersections (nodes without a station)
+  Object.values(NODES).forEach(n => {
+    if (STATION_BY_NODE[n.id]) return;
+    const p = toPx(n.x_km, n.y_km);
+    ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2, R * 0.3), 0, Math.PI * 2);
+    ctx.fillStyle = col.muted; ctx.globalAlpha = 0.75; ctx.fill(); ctx.globalAlpha = 1;
+  });
+
+  // stations
+  ((caseData && caseData.stations) || []).forEach(s => {
+    const node = NODES[s.node_id]; if (!node) return;
+    const p = toPx(node.x_km, node.y_km);
+    const avail = liveAvailable(s.id, simTime);
+    const diff = avail - s.target;
+    let ring = STATUS.green; if (diff > 0) ring = STATUS.blue; else if (diff < 0) ring = STATUS.red;
+    ctx.save();
+    ctx.shadowColor = isDarkTheme() ? "rgba(0,0,0,0.55)" : "rgba(15,23,42,0.22)";
+    ctx.shadowBlur = 10 * vs; ctx.shadowOffsetY = 2 * vs;
+    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fillStyle = col.nodeFill; ctx.fill();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.lineWidth = 4.5 * vs; ctx.strokeStyle = ring; ctx.stroke();
+    if (R >= 11) drawScooterIcon(ctx, p.x, p.y, R * 0.78, col.iconLine);
+    else { ctx.beginPath(); ctx.arc(p.x, p.y, R * 0.45, 0, Math.PI * 2); ctx.fillStyle = ring; ctx.fill(); }
+  });
+
+  // trucks (always visible)
+  ((caseData && caseData.trucks) || []).forEach((t, i) => {
+    const st = simResult.states ? simResult.states[t.id] : null;
+    const pos = st ? truckSample(st, simTime) : (NODES[t.start_node_id] || { x_km: 0, y_km: 0 });
+    const p = toPx(pos.x, pos.y);
+    // truck rides exactly on the road centreline (no lateral offset)
+    const W = Math.max(48, baseRadius() * 4.5) * vs, th = W * 0.62;
+    const cx2 = p.x, cy2 = p.y;
+    const color = truckColor(i);
+    ctx.save();
+    ctx.shadowColor = isDarkTheme() ? "rgba(0,0,0,0.6)" : "rgba(15,23,42,0.28)";
+    ctx.shadowBlur = 8 * vs; ctx.shadowOffsetY = 2 * vs;
+    drawTruckIcon(ctx, cx2, cy2, W, color, col.iconLine, col.wheel);
+    ctx.restore();
+    const load = st ? truckLoad(st, simTime) : 0;
+    const label = t.id + "  " + load + "/" + t.capacity;
+    ctx.font = "bold " + Math.round(11 * vs) + "px sans-serif"; ctx.textAlign = "center";
+    const lw = ctx.measureText(label).width + 12 * vs, ly = cy2 + th * 0.62 + 11 * vs;
+    ctx.fillStyle = col.surface; ctx.globalAlpha = 0.94;
+    roundRectPath(ctx, cx2 - lw / 2, ly - 10 * vs, lw, 16 * vs, 5 * vs); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = color; ctx.fillText(label, cx2, ly + 2 * vs);
+  });
+
+  // action highlight: appears exactly when a van reaches a station and services it.
+  // Triggered on crossing the arrival minute (robust to any playback speed); fades over real time.
+  if (simTime < prevSimTime - 1e-9) { prevSimTime = simTime - 0.001; activeActions = []; }
+  if (simResult.ok) {
+    ((caseData && caseData.trucks) || []).forEach((t, i) => {
+      const st = simResult.states && simResult.states[t.id]; if (!st) return;
+      st.visits.forEach(v => {
+        if (v.at_minute > prevSimTime + 1e-9 && v.at_minute <= simTime + 1e-9) {
+          activeActions.push({ i: i, station_id: v.station_id, pickup: v.pickup, drop: v.drop, start: performance.now() });
+        }
+      });
+    });
+  }
+  prevSimTime = simTime;
+  const nowMs = performance.now();
+  activeActions = activeActions.filter(a => nowMs - a.start < ACTION_MS);
+  activeActions.forEach(a => {
+    const stn = simResult.stations && simResult.stations[a.station_id];
+    const node = stn && NODES[stn.node_id]; if (!node) return;
+    const p = toPx(node.x_km, node.y_km);
+    const k = Math.max(0, 1 - (nowMs - a.start) / ACTION_MS);
+    const color = truckColor(a.i);
+    const rad = R + (10 + 16 * k) * vs;
+    ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+    ctx.strokeStyle = color; ctx.lineWidth = (2 + 3 * k) * vs;
+    ctx.globalAlpha = 0.25 + 0.65 * k; ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = color; ctx.globalAlpha = 0.08 + 0.14 * k;
+    ctx.beginPath(); ctx.arc(p.x, p.y, rad, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    const act = a.pickup ? "+" + a.pickup : "−" + a.drop;
+    ctx.fillStyle = color; ctx.font = "bold " + Math.round(13 * vs) + "px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(act, p.x, p.y - R - 14 * vs);
+  });
+
+  // reroute markers
+  Object.values(simResult.states || {}).forEach(st => {
+    (st.reroutes || []).forEach(r => {
+      if (r.at_minute > simTime + 1e-9) return;
+      const node = NODES[r.node_id]; if (!node) return;
+      const p = toPx(node.x_km, node.y_km);
+      ctx.beginPath(); ctx.arc(p.x, p.y, R + 8 * vs, 0, Math.PI * 2);
+      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2 * vs; ctx.setLineDash([3 * vs, 3 * vs]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = "#f59e0b"; ctx.font = "bold " + Math.round(14 * vs) + "px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("⟳", p.x, p.y - R - 6 * vs);
+    });
+  });
+
+  // hover tooltip
+  if (mouse.node && NODES[mouse.node]) {
+    const n = NODES[mouse.node];
+    const p = toPx(n.x_km, n.y_km);
+    let lines;
+    const s = STATION_BY_NODE[n.id];
+    if (s) {
+      lines = [s.id + "  ·  " + (s.kind || "station"), "node: " + n.id,
+        "available: " + liveAvailable(s.id, simTime), "target: " + s.target,
+        "balance: " + (liveAvailable(s.id, simTime) - s.target)];
+    } else {
+      lines = [n.id, "Intersection — node without a parking station"];
+    }
+    ctx.font = "12px sans-serif";
+    const wid = Math.max.apply(null, lines.map(l => ctx.measureText(l).width)) + 18, hei = lines.length * 17 + 12;
+    let bx = p.x + 16, by = p.y - hei - 10;
+    if (bx + wid > w) bx = p.x - wid - 16;
+    if (by < 6) by = p.y + 18;
+    ctx.fillStyle = col.surface; ctx.strokeStyle = col.border; ctx.lineWidth = 1; ctx.globalAlpha = 0.97;
+    roundRectPath(ctx, bx, by, wid, hei, 9); ctx.fill(); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = col.text; ctx.textAlign = "left";
+    lines.forEach((l, i2) => ctx.fillText(l, bx + 9, by + 19 + i2 * 17));
+  }
+}
+
+let drawError = "";
+function draw() {
+  try { drawInner(); }
+  catch (e) {
+    drawError = e.message;
+    try {
+      ctx.fillStyle = "#b91c1c"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "left";
+      ctx.fillText("draw error: " + e.message, 16, 46);
+    } catch (e2) { /* ignore */ }
+  }
+}
+
+/* ------------------------------ UI ------------------------------ */
+function fmt(v, d) { return Number(v).toFixed(d); }
+function updateUI() {
+  document.getElementById("lbl-time").textContent = fmt(simTime, 1);
+  const m = simResult.ok ? simResult.metrics : null;
+
+  if (m) {
+    document.getElementById("m-complete").textContent = m.complete ? "✓ yes" : "✗ no";
+    document.getElementById("m-complete").style.color = m.complete ? "var(--green)" : "var(--red)";
+    document.getElementById("m-complete-sub").textContent = m.complete ? "unmet 0 · all served · empty" : "check unmet / unserved / load";
+    document.getElementById("m-makespan").textContent = fmt(m.makespan_minutes, 1) + " min";
+    document.getElementById("m-dist").textContent = fmt(m.distance_km, 2) + " km";
+    document.getElementById("m-unmet").textContent = m.unmet_target;
+    document.getElementById("m-unmet-sub").textContent = "coverage " + fmt(m.target_coverage * 100, 0) + "%";
+    document.getElementById("m-reroutes").textContent = m.reroute_count;
+  } else {
+    ["m-complete", "m-makespan", "m-dist", "m-unmet", "m-reroutes"].forEach(id => { document.getElementById(id).textContent = "—"; });
+  }
+  byId("m-makespan-sub").textContent = m && caseData ? "Limit: " + caseData.deadline_minutes + " min" : "";
+
+  // allocation plan
+  const alloc = document.getElementById("alloc-plan");
+  const routes = simResult.ok ? Object.values(simResult.states) : [];
+  if (!routes.length) { alloc.innerHTML = '<div class="empty-note">No plan (empty solution).</div>'; }
+  else {
+    alloc.innerHTML = routes.map((r, i) => {
+      const zones = r.visits.map(v => escapeHTML(v.station_id));
+      return '<div class="alloc-row"><span class="alloc-van" style="color:' + truckColor(i) + '">' + escapeHTML(r.truck_id) + '</span>' +
+        '<span class="alloc-zones">' + (zones.length ? zones.join(" → ") : "—") + '</span></div>';
+    }).join("");
+  }
+
+  // route sheets with legs and travel times
+  const container = document.getElementById("route-sheets");
+  const trucksList = (caseData && caseData.trucks) || [];
+  if (!trucksList.length) { container.innerHTML = '<div class="empty-note">No case/solution loaded.</div>'; return; }
+  const scrollTop = container.scrollTop;
+  container.innerHTML = trucksList.map((t, i) => {
+    const st = simResult.states && simResult.states[t.id];
+    const color = truckColor(i);
+    if (!st || !st.visits.length) {
+      return '<div class="van-box" style="border-color:' + color + '"><div class="van-header"><span>' + t.id +
+        '</span><span>—</span></div><div class="empty-note">No route (idle van). start: ' + escapeHTML(t.start_node_id) + '</div></div>';
+    }
+    const activeIdx = truckActiveIndex(st, simTime);
+    let prevCount = 0;
+    const rows = st.visits.map((v, k) => {
+      const cls = k === activeIdx ? "step-active" : (k < activeIdx ? "step-done" : "");
+      const actions = [v.drop ? "drop " + v.drop : "", v.pickup ? "pickup " + v.pickup : ""].filter(Boolean);
+      const act = actions.join(" · ") || "waypoint";
+      const legEdges = st.traversals.slice(prevCount, v.edges_traversed);
+      const legMin = legEdges.reduce((s, tv) => s + (tv.arrive_minute - tv.depart_minute), 0);
+      const legKm = legEdges.reduce((s, tv) => s + (EDGES[tv.edge_id] ? EDGES[tv.edge_id].distance_km : 0), 0);
+      prevCount = v.edges_traversed;
+      const pathTxt = legEdges.map(tv => {
+        const e = EDGES[tv.edge_id]; const mins = e ? (tv.arrive_minute - tv.depart_minute) : 0;
+        return (e ? e.from + "→" + e.to : tv.edge_id) + " (" + fmt(mins, 1) + "m)";
+      }).join("  ");
+      const legHtml = legEdges.length ? '<div class="leg">via ' + escapeHTML(pathTxt) + ' · ' + fmt(legMin, 1) + ' min / ' + fmt(legKm, 2) + ' km</div>' : '';
+      return '<div><span class="' + cls + '">' + escapeHTML(v.station_id) + ' · ' + act + ' at ' + fmt(v.at_minute, 1) + 'm</span></div>' + legHtml;
+    }).join("");
+    const rrs = st.reroutes.length ? '<span class="reroute-note"> · ⟳ reroutes: ' + st.reroutes.length + '</span>' : '';
+    const uns = st.unserved_stops.length ? '<span style="color:var(--red)"> · ⛔ unserved: ' + escapeHTML(st.unserved_stops.join(",")) + '</span>' : '';
+    return '<div class="van-box" style="border-color:' + color + '">' +
+      '<div class="van-header"><span>' + escapeHTML(t.id) + ' (load ' + truckLoad(st, simTime) + '/' + t.capacity + ')</span>' +
+      '<span>' + fmt(st.minutes, 1) + ' min</span></div>' +
+      '<div class="van-sub">start ' + escapeHTML(t.start_node_id) + ' · distance ' + fmt(st.distance_km, 2) + ' km' + rrs + uns + '</div>' +
+      '<div class="step-list">' + rows + '</div></div>';
+  }).join("");
+  container.scrollTop = scrollTop;
+}
+function showError(message) {
+  const text = message ? "⚠ " + message : "";
+  if (byId("err-box").textContent !== text) byId("err-box").textContent = text;
+}
+function announce(message) { byId("run-status").textContent = message; }
+
+/* ------------------------------ view controls ------------------------------ */
+function zoomAt(factor, mx, my) {
+  const cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
+  const ns = clamp(view.scale * factor, 0.25, 10), k = ns / view.scale;
+  view.panX = (mx - cx) * (1 - k) + k * view.panX;
+  view.panY = (my - cy) * (1 - k) + k * view.panY;
+  view.scale = ns; draw();
+}
+function resetView() { view = { scale: 1, panX: 0, panY: 0 }; draw(); }
+
+/* ------------------------------ loop ------------------------------ */
+function loop(ts) {
+  if (lastTs === null) lastTs = ts;
+  const dtSec = Math.min(0.1, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (isRunning) {
+    const speed = parseFloat(document.getElementById("sel-speed").value) || 1;
+    simTime += Math.min(2, dtSec * speed);
+    const makespan = simResult.ok ? simResult.metrics.makespan_minutes : 0;
+    if (simTime >= makespan) {
+      simTime = makespan;
+      pausePlayback();
+      announce("Playback finished.");
+    }
+    updateUI();
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ------------------------------ interaction ------------------------------ */
+function distToSeg(p, v, w) {
+  const l2 = (v.x - w.x) * (v.x - w.x) + (v.y - w.y) * (v.y - w.y);
+  if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+  const t = clamp(((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2, 0, 1);
+  return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+}
+canvas.addEventListener("mousedown", (e) => {
+  if (e.button !== 0) return;
+  drag.active = true; drag.moved = false; drag.sx = e.clientX; drag.sy = e.clientY;
+  drag.panX = view.panX; drag.panY = view.panY; canvas.classList.add("grabbing");
+});
+window.addEventListener("mousemove", (e) => {
+  if (!drag.active) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+  view.panX = drag.panX + dx; view.panY = drag.panY + dy; draw();
+});
+window.addEventListener("mouseup", () => { if (drag.active) { drag.active = false; canvas.classList.remove("grabbing"); } });
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+canvas.addEventListener("click", (e) => {
+  if (drag.moved) { drag.moved = false; return; }
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const toPx = getTransform().toPx;
+  let best = null, bestD = 12;
+  ROADPAIRS.forEach(pair => {
+    const a = NODES[pair.a], b = NODES[pair.b]; if (!a || !b) return;
+    const p1 = toPx(a.x_km, a.y_km), p2 = toPx(b.x_km, b.y_km);
+    const d = distToSeg({ x: mx, y: my }, p1, p2);
+    if (d < bestD) { bestD = d; best = pair; }
+  });
+  if (!best) return;
+  if (busy) return;
+  byId("sel-road").value = String(ROADPAIRS.indexOf(best));
+  closeRoad(best);
+});
+canvas.addEventListener("dblclick", () => resetView());
+canvas.addEventListener("mousemove", (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left; mouse.y = e.clientY - rect.top;
+  const toPx = getTransform().toPx;
+  const R = baseRadius() * view.scale + 6;
+  let nearest = null, nd = R + 8;
+  Object.values(NODES).forEach(n => {
+    const p = toPx(n.x_km, n.y_km);
+    const d = Math.hypot(mouse.x - p.x, mouse.y - p.y);
+    if (d < nd) { nd = d; nearest = n.id; }
+  });
+  mouse.node = nearest;
+});
+canvas.addEventListener("mouseleave", () => { mouse.node = null; });
+
+function pausePlayback() {
+  isRunning = false;
+  lastTs = null;
+  byId("btn-play").textContent = "▶ Start";
+}
+
+byId("btn-play").onclick = () => {
+  if (busy || !simResult.ok || simResult.metrics.makespan_minutes <= 0) return;
+  if (isRunning) {
+    pausePlayback();
+    return;
+  }
+  if (simTime >= simResult.metrics.makespan_minutes) initSim();
+  isRunning = true;
+  lastTs = null;
+  byId("btn-play").textContent = "⏸ Pause";
+};
+byId("btn-reset").onclick = () => { if (!busy && simResult.ok) initSim(); };
+byId("sel-theme").onchange = e => { themeMode = e.target.value; applyTheme(); };
+byId("vc-in").onclick = () => zoomAt(1.25, canvas.clientWidth / 2, canvas.clientHeight / 2);
+byId("vc-out").onclick = () => zoomAt(1 / 1.25, canvas.clientWidth / 2, canvas.clientHeight / 2);
+byId("vc-fit").onclick = resetView;
+
+function toggleFocus() {
+  const hidden = document.body.classList.toggle("focus");
+  byId(hidden ? "btn-show-ui" : "btn-focus").focus();
+  requestAnimationFrame(() => { resizeCanvas(); draw(); });
+}
+byId("btn-focus").onclick = toggleFocus;
+byId("btn-show-ui").onclick = toggleFocus;
+
+async function request(path, body) {
+  const response = await fetch(path, body ? {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  } : undefined);
+  const isJson = response.headers.get("content-type")?.includes("application/json");
+  const data = isJson ? await response.json() : null;
+  if (!response.ok || !isJson)
+    throw new Error(typeof data?.detail === "string" ? data.detail : "Request failed (" + response.status + ").");
+  return data;
+}
+
+function refreshControls() {
+  for (const id of ["sel-case", "sel-algorithm", "in-seed", "in-case", "in-sol", "in-reroutes", "sel-road"])
+    byId(id).disabled = busy || (id === "sel-road" && !ROADPAIRS.length);
+  const disabled = {
+    "btn-solve": busy || !caseData,
+    "btn-fleet": busy || !caseData,
+    "btn-close-road": busy || !caseData || !ROADPAIRS.length || !solutionData,
+    "btn-clear-roads": busy || !addedEvents.length,
+    "btn-play": busy || !simResult.ok || simResult.metrics.makespan_minutes <= 0,
+    "btn-reset": busy || !simResult.ok,
+  };
+  Object.entries(disabled).forEach(([id, value]) => byId(id).setAttribute("aria-disabled", String(value)));
+}
+
+async function withBusy(progress, action) {
+  if (busy) return;
+  const focused = document.activeElement;
+  busy = true;
+  pausePlayback();
+  refreshControls();
+  showError("");
+  announce(progress);
+  try {
+    await action();
+  } catch (error) {
+    announce("");
+    showError(error.message);
+  } finally {
+    busy = false;
+    refreshControls();
+    if (focused && document.activeElement === document.body) focused.focus();
+  }
+}
+
+function loadCase(data) {
+  if (!data || data.version !== 2 || data.distance_model !== "weighted_graph" ||
+      !["nodes", "edges", "stations", "trucks", "events"].every(key => Array.isArray(data[key])))
+    throw new Error("Choose a benchmark v2 case with nodes, edges, stations, trucks and events.");
+  baseCase = caseData = data;
+  solutionData = serverEvaluation = solvedWith = null;
+  addedEvents = [];
+  rerouteLog = [];
+  solutionName = rerouteName = "—";
+  view = {scale: 1, panX: 0, panY: 0};
+  byId("fleet-results").replaceChildren();
+  initSim();
+  byId("sel-road").replaceChildren(...ROADPAIRS.map((pair, index) =>
+    new Option(pair.a + (pair.ids.length > 1 ? " ↔ " : " → ") + pair.b, String(index))
+  ));
+  refreshControls();
+  announce("Case " + data.id + " loaded.");
+}
+
+function choices() {
+  const seed = Number(byId("in-seed").value);
+  if (!Number.isSafeInteger(seed) || seed < 0 || !byId("in-seed").value)
+    throw new Error("Enter a nonnegative integer seed.");
+  return {algorithm: byId("sel-algorithm").value, seed};
+}
+
+function resultStatus(notes = "") {
+  const m = simResult.metrics;
+  const completeness = m.complete ? "Complete" : "Incomplete (" + m.unmet_target + " unmet)";
+  announce(completeness + ". " + fmt(m.distance_km, 2) + " km, " +
+    fmt(m.makespan_minutes, 2) + " min. " + m.reroute_count + " reroutes." + notes);
+}
+
+async function solve(data, options, time = 0) {
+  const run = await request("/api/solve", {case: data, ...options});
+  caseData = data;
+  solutionData = run.solution;
+  serverEvaluation = run.evaluation;
+  solvedWith = options;
+  solutionName = {greedy: "Greedy", sa: "Simulated Annealing", tabu: "Tabu Search"}[options.algorithm];
+  rerouteLog = run.reroutes;
+  rerouteName = "Planner";
+  initSim(Math.min(time, run.evaluation.makespan_minutes));
+  resultStatus(run.unexported_km > 1e-6
+    ? " An extra " + fmt(run.unexported_km, 2) + " km ending at junctions is outside the replay."
+    : "");
+}
+
+async function applySolution(data, solution, name, time = 0) {
+  if (hosted) {
+    serverEvaluation = await request("/api/evaluate", {case: data, solution});
+  } else {
+    const checked = evaluateV2(data, solution, data.events);
+    if (!checked.ok) throw new Error(checked.error);
+  }
+  caseData = data;
+  solutionData = solution;
+  solutionName = name;
+  solvedWith = null;
+  rerouteLog = [];
+  rerouteName = "—";
+  initSim(time);
+  resultStatus();
+}
+
+async function setClosures(nextEvents, time) {
+  const next = {...baseCase, events: [...baseCase.events, ...nextEvents]};
+  if (solvedWith) await solve(next, solvedWith, time);
+  else await applySolution(next, solutionData, solutionName, time);
+  addedEvents = nextEvents;
+  byId("fleet-results").replaceChildren();
+}
+
+function closeRoad(pair) {
+  if (!pair || !caseData || !solutionData || busy) return;
+  const at_minute = Math.max(simTime, PRESTART_CLOSURE_MIN);
+  const alreadyClosed = closedAt(at_minute);
+  const edge_ids = pair.ids.filter(id => !alreadyClosed.has(id));
+  if (!edge_ids.length) {
+    announce("That road is already closed at this time.");
+    return;
+  }
+  if (at_minute >= caseData.deadline_minutes) {
+    showError("Reset playback or choose an earlier time to add a closure.");
+    return;
+  }
+  withBusy("Applying closure at minute " + fmt(at_minute, 2) + "…", () =>
+    setClosures([...addedEvents, {at_minute, edge_ids}], simTime)
+  );
+}
+
+byId("btn-close-road").onclick = () => closeRoad(ROADPAIRS[Number(byId("sel-road").value)]);
+byId("btn-clear-roads").onclick = () => {
+  if (addedEvents.length) withBusy("Clearing added closures…", () => setClosures([], 0));
+};
+byId("btn-solve").onclick = () => {
+  if (caseData) withBusy("Solving " + caseData.id + "…", () => solve(caseData, choices()));
+};
+byId("sel-case").onchange = () => {
+  const value = byId("sel-case").value;
+  if (value) withBusy("Loading case…", async () => loadCase(await request("/api/cases/" + encodeURIComponent(value))));
+};
+byId("btn-fleet").onclick = () => {
+  if (!caseData) return;
+  withBusy("Comparing fleets…", async () => {
+    const rows = await request("/api/fleet", {case: caseData, ...choices()});
+    const table = document.createElement("table");
+    table.className = "fleet-table";
+    table.createCaption().textContent = "Fleet sizes on this case";
+    const header = table.createTHead().insertRow();
+    for (const label of ["Vans", "Used", "Complete", "Unmet", "km", "min"]) {
+      const cell = document.createElement("th");
+      cell.scope = "col";
+      cell.textContent = label;
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    for (const item of rows) {
+      const row = body.insertRow();
+      for (const data of [item.vans, item.used, item.complete ? "Yes" : "No",
+        item.missing, fmt(item.km, 2), fmt(item.makespan_min, 2)])
+        row.insertCell().textContent = data;
+    }
+    byId("fleet-results").replaceChildren(table);
+    announce("Fleet comparison ready for two to five vans.");
+  });
+};
+
+function onImport(id, apply) {
+  byId(id).onchange = e => {
+    const file = e.target.files.item(0);
+    e.target.value = "";
+    if (file) withBusy("Reading " + file.name + "…", async () => apply(JSON.parse(await file.text()), file.name));
+  };
+}
+onImport("in-case", async data => {
+  if (hosted) await request("/api/evaluate", {case: data, solution: {routes: []}});
+  loadCase(data);
+  byId("sel-case").value = "";
+});
+onImport("in-sol", async (data, name) => {
+  if (!caseData) throw new Error("Load a case first.");
+  await applySolution(caseData, data, name);
+});
+onImport("in-reroutes", (data, name) => {
+  if (!simResult.ok) throw new Error("Load a case and a solution first.");
+  if (!Array.isArray(data.reroutes) || data.reroutes.some(entry => !entry ||
+      typeof entry.truck_id !== "string" || typeof entry.node_id !== "string" ||
+      !Number.isFinite(entry.at_minute)))
+    throw new Error("Expected a reroutes list with a truck, node and time for each entry.");
+  rerouteLog = data.reroutes;
+  rerouteName = name;
+  initSim();
+  resultStatus();
+});
+
+window.addEventListener("resize", () => { resizeCanvas(); draw(); });
+
+async function boot() {
+  resizeCanvas();
+  initSim();
+  if (hosted) {
+    byId("server-fields").hidden = false;
+    byId("fleet-card").hidden = false;
+    await withBusy("Loading benchmark v2…", async () => {
+      const entries = await request("/api/cases");
+      const select = byId("sel-case");
+      select.add(new Option("Select a case", ""));
+      for (const level of ["edge", "easy", "medium", "hard"]) {
+        const group = document.createElement("optgroup");
+        group.label = level[0].toUpperCase() + level.slice(1);
+        for (const entry of entries.filter(item => item.difficulty === level))
+          group.append(new Option(entry.id, entry.id));
+        select.append(group);
+      }
+      select.value = "edge_closure_detour";
+      loadCase(await request("/api/cases/" + select.value));
+      await solve(caseData, choices());
+    });
+  } else {
+    announce("Import a benchmark v2 case and solution to start.");
+  }
+  requestAnimationFrame(loop);
+}
+boot();
+</script>
 </body>
 </html>

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field, replace
-from math import inf
 from time import perf_counter
 
 from rebalancer.city.pathfinding import PathFinder
@@ -21,8 +20,7 @@ from rebalancer.optimization.replanning import (
     detour,
     reoptimise,
 )
-from rebalancer.planning.problem import PlanningProblem, stop_minutes
-from rebalancer.simulation.accidents import Accident, draw_accidents, jam_multipliers
+from rebalancer.planning.problem import PlanningProblem
 
 _EPS = 1e-9
 
@@ -30,13 +28,13 @@ _EPS = 1e-9
 @dataclass
 class SimEvent:
     at_min: float
-    kind: str  # stop, closure, reopening, accident, cleared, uturn, detour, replan, info, finish
+    kind: str
     message: str
 
 
 @dataclass(frozen=True)
 class VisitedStop:
-    """A finished drive to a stop, as it really happened (U-turns included)."""
+    """A finished drive to a stop, as it really happened."""
 
     stop: Stop
     nodes: tuple[str, ...]
@@ -44,6 +42,7 @@ class VisitedStop:
     km: float
     arrive_min: float
     load_after: int
+    road_ids: tuple[str, ...] = ()  # in driving order; the edge_ids of benchmark v2
 
 
 @dataclass(frozen=True)
@@ -66,7 +65,6 @@ class Projection:
     km: float
     makespan_min: float
     missing: int
-    uncollected: int = 0
 
 
 @dataclass
@@ -85,22 +83,19 @@ class SimVan:
     id: str
     node: str  # last place reached
     capacity: int
-    max_km: float = inf
-    shift_min: float = inf
-    load: int = 0  # charged scooters
-    low: int = 0  # low-battery scooters, always on the way to the depot
+    load: int = 0
     legs: deque[RouteLeg] = field(default_factory=deque)  # work still to do
     path: deque[tuple[str, str]] | None = None  # (road id, next place) of legs[0]
     road: Road | None = None
     heading: str = ""  # end of the current road
     driven_km: float = 0.0  # progress on the current road
-    turning_back: bool = False
     service_left: float = 0.0
     km: float = 0.0
     finish_min: float = 0.0
     done: list[VisitedStop] = field(default_factory=list)
     # The drive since the last stop
     trace: list[str] = field(default_factory=list)
+    trace_roads: list[str] = field(default_factory=list)
     drive_start_min: float = 0.0
     drive_start_km: float = 0.0
 
@@ -110,8 +105,6 @@ class SimVan:
 
     @property
     def status(self) -> str:
-        if self.turning_back:
-            return "turning back"
         if self.road is not None:
             return "driving"
         if self.service_left > _EPS:
@@ -122,8 +115,8 @@ class SimVan:
 class Simulation:
     """Runs one scenario.
 
-    With `auto_reoptimise` both replanning stages run at once (benchmarks and
-    day mode). Without it, stage 1 runs at once, `pending_reoptimise` becomes
+    With `auto_reoptimise` both replanning stages run at once. Without it,
+    stage 1 runs at once, `pending_reoptimise` becomes
     True and `advance` stops early, so the interface can show the detour first
     and then call `reoptimise()`.
     """
@@ -134,7 +127,6 @@ class Simulation:
         plan: Plan,
         algorithm: str = "sa",
         seed: int = 0,
-        random_accidents: bool = False,
         scripted_events: bool = True,
         auto_reoptimise: bool = True,
         replan_effort: float = REPLAN_EFFORT,
@@ -147,23 +139,27 @@ class Simulation:
         self.replan_effort = replan_effort
         self.now = 0.0
         self.inventory = {zone: scenario.current.get(zone, 0) for zone in self.city.zones}
-        self.remaining_collect = dict(scenario.collect)
         self.conditions = RoadConditions(scenario.slot, set(scenario.closed_roads))
         self.vans = [
-            SimVan(
-                van.id, van.start, van.capacity, van.max_km, van.shift_min, trace=[van.start]
-            )
+            SimVan(van.id, van.start, van.capacity, trace=[van.start])
             for van in scenario.vans
         ]
         self.unserved = list(plan.unserved)
         self.events: list[SimEvent] = []
         self.replans: list[ReplanResult] = []
         self.comparison: Comparison | None = None
+        # One entry per van and replan, in the reroute-log format of the
+        # benchmark v2 visualizer
+        self.reroutes: list[dict] = []
+        self._previous_routes: dict[str, tuple[str | None, list[str]]] = {}
+        self._last_closed_edges: set[str] = set()
+        self._reroute_start = 0
+        self._idle_at_closure: set[str] = set()
         self.pending_reoptimise = False
         self.replan_count = 0
-        self._active_accidents: list[Accident] = []
         self._finish_logged = False
-        self._agenda = self._build_agenda(random_accidents, scripted_events)
+        self._agenda = deque(sorted(scenario.events, key=lambda event: event.at_min)
+                             if scripted_events else [])
         self._apply_plan(plan)
 
     # ------------------------------------------------------------------
@@ -192,8 +188,7 @@ class Simulation:
     def schedule(self, van: SimVan) -> list[PlannedStop]:
         """Future stops of a van, starting from its exact position."""
         state = self._van_state(van)
-        node, clock = state.node, self.now + state.ready_min
-        load = van.load + van.low
+        node, clock, load = state.node, self.now + state.ready_min, van.load
         result = []
         for index, leg in enumerate(van.legs):
             if index == 0 and van.path is not None:
@@ -204,15 +199,15 @@ class Simulation:
             minutes = sum(self.conditions.travel_minutes(self.city.roads[r]) for r in roads)
             km = sum(self.city.roads[r].km for r in roads)
             arrive = clock + minutes
-            finish = arrive + self._stop_minutes(leg.stop)
-            load += leg.stop.delta + leg.stop.collect
+            finish = arrive + self.scenario.service_min
+            load += leg.stop.delta
             result.append(PlannedStop(leg.stop, nodes, minutes, km, arrive, finish, load))
             node, clock = leg.stop.zone, finish
         return result
 
     def projection(self) -> Projection:
         km = makespan = 0.0
-        dropped = collected = 0
+        dropped = 0
         for van in self.vans:
             stops = self.schedule(van)
             km += van.km + sum(stop.km for stop in stops)
@@ -225,23 +220,9 @@ class Simulation:
             else:
                 finish = self.now + self._van_state(van).ready_min
             makespan = max(makespan, finish)
-            for item in stops:
-                if item.stop.zone != self.scenario.depot:
-                    dropped -= min(0, item.stop.delta)
-                    collected += item.stop.collect
-        uncollected = sum(self.remaining_collect.values()) - collected
+            dropped -= sum(item.stop.delta for item in stops if item.stop.delta < 0)
         lacking = -sum(amount for amount in self.remaining_imbalance.values() if amount < 0)
-        return Projection(km, makespan, lacking - dropped, uncollected)
-
-    def _stop_minutes(self, stop: Stop) -> float:
-        scenario = self.scenario
-        return stop_minutes(
-            stop, scenario.depot, scenario.service_min, scenario.service_per_scooter_min
-        )
-
-    @property
-    def accident_roads(self) -> list[str]:
-        return sorted({accident.road_id for accident in self._active_accidents})
+        return Projection(km, makespan, lacking - dropped)
 
     # ------------------------------------------------------------------
     # Time
@@ -250,7 +231,7 @@ class Simulation:
     def advance(self, minutes: float) -> None:
         end = self.now + max(0.0, minutes)
         while not self.finished and self.now < end - _EPS:
-            until = min(end, self._agenda[0][0]) if self._agenda else end
+            until = min(end, self._agenda[0].at_min) if self._agenda else end
             logged = len(self.events)
             for van in self.vans:
                 self._move(van, until - self.now)
@@ -262,12 +243,8 @@ class Simulation:
         if self.finished and not self._finish_logged:
             self._finish_logged = True
             self.pending_reoptimise = False
-            left = self.projection()
-            result = "all deficits are covered"
-            if left.missing:
-                result = f"missing scooters: {left.missing}"
-            if left.uncollected:
-                result += f", not collected: {left.uncollected}"
+            left = sum(abs(amount) for amount in self.remaining_imbalance.values())
+            result = "all zones are balanced" if not left else f"remaining imbalance: {left}"
             self._log(
                 "finish",
                 f"Work finished: {self.total_km:.1f} km in {self.makespan_min:.1f} min, {result}.",
@@ -298,7 +275,7 @@ class Simulation:
                 clock, left = clock + used, left - used
                 if used >= needed - _EPS:
                     van.node, van.road = van.heading, None
-                    van.driven_km, van.turning_back = 0.0, False
+                    van.driven_km = 0.0
                     van.finish_min = clock
                     van.trace.append(van.node)
             elif not van.legs:
@@ -309,20 +286,16 @@ class Simulation:
             elif van.path:
                 road_id, van.heading = van.path.popleft()
                 van.road, van.driven_km = self.city.roads[road_id], 0.0
+                van.trace_roads.append(road_id)
             else:
                 self._serve(van, clock)
 
     def _serve(self, van: SimVan, clock: float) -> None:
         stop = van.legs.popleft().stop
         van.path = None
-        if stop.zone == self.scenario.depot:
-            stop = Stop(stop.zone, -van.load, -van.low)  # everything is unloaded
-        elif stop.collect:
-            self.remaining_collect[stop.zone] -= stop.collect
         van.load += stop.delta
-        van.low += stop.collect
         self.inventory[stop.zone] = self.inventory.get(stop.zone, 0) - stop.delta
-        van.service_left = self._stop_minutes(stop)
+        van.service_left = self.scenario.service_min
         van.finish_min = clock
         van.done.append(
             VisitedStop(
@@ -331,144 +304,64 @@ class Simulation:
                 minutes=clock - van.drive_start_min,
                 km=van.km - van.drive_start_km,
                 arrive_min=clock,
-                load_after=van.load + van.low,
+                load_after=van.load,
+                road_ids=tuple(van.trace_roads),
             )
         )
         van.trace = [van.node]
-        van.drive_start_min = clock + van.service_left
+        van.trace_roads = []
+        van.drive_start_min = clock + self.scenario.service_min
         van.drive_start_km = van.km
+        action = "picked up" if stop.delta > 0 else "dropped off"
         name = self.city.places[stop.zone].name
-        if stop.zone == self.scenario.depot:
-            text = f"{van.id} unloaded {stop.handled} at the depot."
-        else:
-            actions = []
-            if stop.delta:
-                verb = "picked up" if stop.delta > 0 else "dropped off"
-                actions.append(f"{verb} {abs(stop.delta)}")
-            if stop.collect:
-                actions.append(f"collected {stop.collect} low-battery")
-            text = f"{van.id} {' and '.join(actions)} at {name}."
-        self._log("stop", text, clock)
+        self._log("stop", f"{van.id} {action} {abs(stop.delta)} at {name}.", clock)
 
     # ------------------------------------------------------------------
     # Road events
     # ------------------------------------------------------------------
 
-    def close_road(self, road_id: str, reason: str = "accident") -> None:
-        road = self.city.roads[road_id]
-        if road_id in self.conditions.closed:
+    def close_roads(self, road_ids: list[str]) -> None:
+        """Close all directions together. Vans already on an edge finish it."""
+        closed = set(road_ids) - self.conditions.closed
+        if not closed:
             return
         before = self.projection()
-        self.conditions.closed.add(road_id)
-        cause = f"{road.name} is closed ({reason})."
+        self.conditions.closed.update(closed)
+        names = sorted({self.city.roads[road_id].name for road_id in closed})
+        cause = "Closed: " + ", ".join(names)
         self._log("closure", cause)
-        for van in self.vans:
-            if van.road is not None and van.road.id == road_id and not van.turning_back:
-                self._turn_back(van)
-        self._roads_changed({road_id}, worse=True, cause=cause, before=before)
-
-    def open_road(self, road_id: str) -> None:
-        if road_id not in self.conditions.closed:
-            return
-        before = self.projection()
-        self.conditions.closed.remove(road_id)
-        cause = f"{self.city.roads[road_id].name} is open again."
-        self._log("reopening", cause)
-        self._roads_changed({road_id}, worse=False, cause=cause, before=before)
-
-    def _turn_back(self, van: SimVan) -> None:
-        """The van returns to the place from which it entered the closed road."""
-        previous = van.road.other(van.heading)
-        name = self.city.places[previous].name
-        self._log("uturn", f"{van.id} turns back to {name}.")
-        if van.driven_km <= _EPS:
-            van.road, van.driven_km = None, 0.0
-        else:
-            van.driven_km = van.road.km - van.driven_km
-            van.turning_back = True
-        van.heading = previous
-
-    def _build_agenda(
-        self, random_accidents: bool, scripted_events: bool
-    ) -> deque[tuple[float, str, object]]:
-        agenda: list[tuple[float, str, object]] = []
-        if scripted_events:
-            agenda += [(event.at_min, "script", event) for event in self.scenario.events]
-        if random_accidents:
-            for accident in draw_accidents(
-                self.city, self.scenario.slot, self.scenario.horizon_min, self.seed
-            ):
-                agenda.append((accident.start_min, "accident", accident))
-                agenda.append((accident.end_min, "clear", accident))
-        return deque(sorted(agenda, key=lambda item: item[0]))
+        self._roads_changed(closed, cause, before)
 
     def _run_due_events(self) -> bool:
-        happened = False
-        while self._agenda and self._agenda[0][0] <= self.now + _EPS:
-            _, kind, item = self._agenda.popleft()
-            happened = True
-            if kind == "script":
-                if item.action == "close":
-                    self.close_road(item.road_id, item.reason)
-                else:
-                    self.open_road(item.road_id)
-                continue
-            name = self.city.roads[item.road_id].name
-            projection = self.projection()
-            before = self.conditions.jams
-            if kind == "accident":
-                self._active_accidents.append(item)
-                cause = f"Accident on {name}: traffic jam around it."
-                self._log("accident", cause)
-            else:
-                self._active_accidents.remove(item)
-                cause = f"The accident on {name} is cleared."
-                self._log("cleared", cause)
-            after = jam_multipliers(self.city, self._active_accidents)
-            self.conditions.jams = after
-            changed = {
-                road_id
-                for road_id in before.keys() | after.keys()
-                if before.get(road_id, 1.0) != after.get(road_id, 1.0)
-            }
-            self._roads_changed(
-                changed, worse=kind == "accident", cause=cause, before=projection
-            )
-        return happened
+        closed = []
+        while self._agenda and self._agenda[0].at_min <= self.now + _EPS:
+            closed.append(self._agenda.popleft().road_id)
+        if closed:
+            self.close_roads(closed)
+        return bool(closed)
 
     # ------------------------------------------------------------------
     # Replanning
     # ------------------------------------------------------------------
 
     def _van_state(self, van: SimVan) -> VanState:
-        node, ready, committed_km = van.node, van.service_left, 0.0
         if van.road is not None:
-            committed_km = van.road.km - van.driven_km
-            share_left = committed_km / van.road.km
-            node, ready = van.heading, share_left * self.conditions.travel_minutes(van.road)
-        return VanState(
-            van.id,
-            node,
-            van.capacity,
-            van.load,
-            ready,
-            van.low,
-            max_km=max(0.0, van.max_km - van.km - committed_km),
-            limit_min=max(0.0, van.shift_min - self.now),
-        )
+            share_left = 1 - van.driven_km / van.road.km
+            ready = share_left * self.conditions.travel_minutes(van.road)
+            return VanState(van.id, van.heading, van.capacity, van.load, ready)
+        return VanState(van.id, van.node, van.capacity, van.load, van.service_left)
 
     def current_problem(self) -> PlanningProblem:
         """The rest of the work as a new planning problem that starts now."""
         return PlanningProblem(
             imbalance=self.remaining_imbalance,
-            vans=[self._van_state(van) for van in self.vans],
+            vans=[
+                replace(self._van_state(van), available=van.id not in self._idle_at_closure)
+                for van in self.vans
+            ],
             horizon_min=max(0.0, self.scenario.horizon_min - self.now),
             service_min=self.scenario.service_min,
             paths=PathFinder(self.city, self.conditions),
-            service_per_scooter_min=self.scenario.service_per_scooter_min,
-            depot=self.scenario.depot,
-            collect=dict(self.remaining_collect),
-            weights=self.scenario.weights,
         )
 
     def _remaining_stops(self) -> list[list[Stop]]:
@@ -485,31 +378,26 @@ class Simulation:
             roads += leg.path.road_ids
         return roads
 
-    def _roads_changed(
-        self, road_ids: set[str], worse: bool, cause: str, before: Projection
-    ) -> None:
-        if self.finished:
-            return
-        affected = [
-            van.id
-            for van in self.vans
-            if van.turning_back
-            or road_ids & set(self.remaining_roads(van))
-            or (van.road is not None and van.road.id in road_ids)
-        ]
-        # Worse roads that nobody plans to use cannot make the plan worse.
-        # Better roads may help any van, and may reconnect zones.
-        if worse and not affected:
-            self._log("info", "No van route is affected, so the plan stays the same.")
+    def _roads_changed(self, road_ids: set[str], cause: str, before: Projection) -> None:
+        affected = [van.id for van in self.vans if road_ids.intersection(self.remaining_roads(van))]
+        if not affected:
+            self._log("info", "No remaining route uses a closed road.")
             return
 
+        # v2 replays a van without waiting. Reassigning an already idle van
+        # would shift its recorded departure back to its previous stop.
+        self._idle_at_closure = {van.id for van in self.vans if van.idle}
+        self._previous_routes = self._route_snapshot()
+        self._last_closed_edges = road_ids
+        self._reroute_start = len(self.reroutes)
         started = perf_counter()
         problem = self.current_problem()  # runs A* on the changed map
         plan, stops_changed = detour(problem, self._remaining_stops())
         milliseconds = (perf_counter() - started) * 1000
         self._apply_plan(plan)
+        self._log_reroutes()
         self.unserved = list(plan.unserved)
-        vans = ", ".join(affected) if affected else "all vans"
+        vans = ", ".join(affected)
         duration = f"{milliseconds:.0f} ms" if milliseconds >= 1 else "less than 1 ms"
         text = f"New A* paths for {vans} in {duration}."
         if stops_changed:
@@ -540,6 +428,7 @@ class Simulation:
         self.replans.append(result)
         if result.accepted:
             self._apply_plan(result.plan)
+            self._log_reroutes()
             self.unserved = list(result.plan.unserved)
             text = (
                 f"Full replan accepted: remaining distance {result.detour_km:.1f} km "
@@ -560,6 +449,31 @@ class Simulation:
             self.comparison.final = self.projection()
             self.comparison.accepted = result.accepted
         return result
+
+    def _route_snapshot(self) -> dict[str, tuple[str | None, list[str]]]:
+        return {
+            van.id: (van.legs[0].stop.zone if van.legs else None, self.remaining_roads(van))
+            for van in self.vans
+        }
+
+    def _log_reroutes(self) -> None:
+        """Record the change from the original route through the latest replan."""
+        del self.reroutes[self._reroute_start:]
+        updated = self._route_snapshot()
+        for van in self.vans:
+            next_zone, roads = updated[van.id]
+            old_zone, old_roads = self._previous_routes[van.id]
+            if (next_zone, roads) == (old_zone, old_roads):
+                continue
+            self.reroutes.append({
+                "at_minute": self.now,
+                "truck_id": van.id,
+                "node_id": van.heading if van.road is not None else van.node,
+                "station_id": self.scenario.station_ids.get(next_zone or ""),
+                "closed_edge_ids": sorted(self._last_closed_edges.intersection(old_roads)),
+                "old_edge_ids": old_roads,
+                "new_edge_ids": roads,
+            })
 
     def _apply_plan(self, plan: Plan) -> None:
         routes = {route.van_id: route for route in plan.routes}

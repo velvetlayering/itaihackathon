@@ -1,7 +1,11 @@
-"""Bridge to the shared benchmark: case list, official score and baseline.
+"""Bridge to benchmark v2: case list, official evaluator and baselines.
 
-The files in `benchmarks/` are an unchanged copy of the shared package. We call
-its own `evaluate` function, so our reported scores are the official ones.
+`benchmarks/` is an unchanged copy of the package from another team. We call
+its own `evaluate`, so the reported metrics are the official ones.
+
+We submit our solutions with explicit `edge_ids`, as the shared rules
+recommend for full solutions: the evaluator then checks our own paths and
+detours, and rejects a van that enters a closed road.
 """
 
 from __future__ import annotations
@@ -13,7 +17,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from rebalancer.core.models import Plan, Scenario
+from rebalancer.core.models import Scenario
+from rebalancer.simulation.engine import Simulation
 
 SHARED_DIR = Path(__file__).resolve().parents[2] / "benchmarks"
 
@@ -21,7 +26,7 @@ SHARED_DIR = Path(__file__).resolve().parents[2] / "benchmarks"
 @lru_cache(maxsize=1)
 def _module() -> ModuleType:
     path = SHARED_DIR / "benchmark.py"
-    spec = importlib.util.spec_from_file_location("shared_benchmark", path)
+    spec = importlib.util.spec_from_file_location("benchmark_v2", path)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load {path}")
     module = importlib.util.module_from_spec(spec)
@@ -33,8 +38,6 @@ def _module() -> ModuleType:
 def case_index() -> dict[str, dict[str, Any]]:
     """Case id -> manifest entry, in the order of the manifest."""
     path = SHARED_DIR / "manifest.json"
-    if not path.is_file():
-        return {}
     manifest = json.loads(path.read_text(encoding="utf-8"))
     return {entry["id"]: entry for entry in manifest["cases"]}
 
@@ -43,34 +46,46 @@ def case_path(case_id: str) -> Path:
     return SHARED_DIR / case_index()[case_id]["file"]
 
 
-def to_solution(scenario: Scenario, plan: Plan) -> dict[str, Any]:
-    """Our plan in the solution format of the shared benchmark."""
+def validate_case(case: dict[str, Any]) -> None:
+    _module().validate_case(case)
+
+
+def solution_from_simulation(simulation: Simulation) -> dict[str, Any]:
+    """The stops that the vans really served, with the roads they really took.
+
+    The simulation knows about a closure only when it happens and replans
+    then, so these paths also show our dynamic replanning.
+    """
+    station = simulation.scenario.station_ids
     routes = []
-    for route in plan.routes:
-        stops: list[dict[str, Any]] = []
-        for stop in route.stops:
-            item: dict[str, Any] = {"station_id": stop.zone}
-            if stop.zone != scenario.depot:
-                if stop.delta > 0:
-                    item["pickup"] = stop.delta
-                if stop.delta < 0:
-                    item["drop"] = -stop.delta
-                if stop.collect:
-                    item["collect"] = stop.collect
+    for van in simulation.vans:
+        stops = []
+        for visit in van.done:
+            item: dict[str, Any] = {"station_id": station[visit.stop.zone]}
+            if visit.stop.delta > 0:
+                item["pickup"] = visit.stop.delta
+            if visit.stop.delta < 0:
+                item["drop"] = -visit.stop.delta
+            item["edge_ids"] = list(visit.road_ids)
             stops.append(item)
+        # A committed final drive can survive cancellation of the target stop.
+        # A neutral stop allows the evaluator to replay it if it ends at a station.
+        if van.trace_roads and van.node in station:
+            stops.append({"station_id": station[van.node], "edge_ids": list(van.trace_roads)})
         if stops:
-            routes.append({"truck_id": route.van_id, "stops": stops})
+            routes.append({"truck_id": van.id, "stops": stops})
     return {"routes": routes}
 
 
-def evaluate(scenario: Scenario, plan: Plan) -> dict[str, Any]:
-    """Official metrics. Raises ValueError when the plan breaks a rule."""
-    return _module().evaluate(scenario.official_case, to_solution(scenario, plan))
+def evaluate(scenario: Scenario, solution: dict[str, Any]) -> dict[str, Any]:
+    """Official metrics. Raises ValueError when the solution breaks a rule."""
+    return _module().evaluate(scenario.official_case, solution)
 
 
-def baseline(case: dict[str, Any], method: str) -> dict[str, Any]:
-    """Official metrics of the two methods that come with the benchmark."""
-    if method not in ("no_op", "greedy"):
-        raise ValueError(f"Unknown baseline '{method}'")
-    solution = {"routes": []} if method == "no_op" else _module().greedy(case)
-    return _module().evaluate(case, solution)
+def baseline_solution(case: dict[str, Any], method: str) -> dict[str, Any]:
+    """Solutions of the two methods that come with the benchmark."""
+    if method == "no_op":
+        return {"routes": []}
+    if method == "greedy":
+        return _module().greedy(case)
+    raise ValueError(f"Unknown baseline '{method}'")

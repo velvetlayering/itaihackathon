@@ -6,31 +6,29 @@
         "stops": [
           {
             "station_id": "a",
-            "pickup": 2
+            "pickup": 10
           },
           {
-            "station_id": "b",
-            "drop": 2
-          },
-          {
-            "station_id": "depot"
+            "station_id": "d",
+            "drop": 10
           },
           {
             "station_id": "a",
-            "pickup": 2
+            "pickup": 10
           },
           {
-            "station_id": "b",
-            "drop": 2
+            "station_id": "d",
+            "drop": 10
           }
         ]
       }
     ]
   },
   "expected": {
+    "makespan_minutes": 12,
+    "distance_km": 6,
     "unmet_target": 0,
-    "uncollected": 0,
-    "distance_km": 8,
-    "score": 8
+    "reroute_count": 0,
+    "complete": true
   }
 }
