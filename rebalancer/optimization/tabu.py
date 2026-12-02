@@ -17,7 +17,9 @@ Two details matter a lot in this problem:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import isfinite
 from random import Random
+from time import perf_counter
 
 from rebalancer.optimization.neighbourhood import random_neighbour
 from rebalancer.planning.problem import PlanningProblem
@@ -31,6 +33,12 @@ class TabuParams:
     tenure: int = 3
     restart_after: int = 100  # iterations without a new best
     kick_moves: int = 12  # random moves made after each restart
+    job_exchange: bool = False
+    time_limit_s: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.time_limit_s is not None and (not isfinite(self.time_limit_s) or self.time_limit_s < 0):
+            raise ValueError('Time limit must be finite and nonnegative')
 
 
 def tabu_search(
@@ -40,14 +48,19 @@ def tabu_search(
     params: TabuParams = TabuParams(),
 ) -> Solution:
     rng = Random(seed)
+    deadline = None if params.time_limit_s is None else perf_counter() + params.time_limit_s
     current = best = initial
     tabu_until: dict[int, int] = {}  # job id -> first iteration when it is free
     last_improvement = 0
 
     for iteration in range(params.iterations):
+        if deadline is not None and perf_counter() >= deadline:
+            break
         chosen = None
         for _ in range(params.candidates):
-            move = random_neighbour(problem, current, rng)
+            if deadline is not None and perf_counter() >= deadline:
+                break
+            move = random_neighbour(problem, current, rng, allow_job_exchange=params.job_exchange)
             if move is None:
                 continue
             candidate, touched = move
@@ -70,7 +83,9 @@ def tabu_search(
             current, last_improvement = best, iteration
             tabu_until.clear()
             for _ in range(params.kick_moves):
-                move = random_neighbour(problem, current, rng)
+                if deadline is not None and perf_counter() >= deadline:
+                    break
+                move = random_neighbour(problem, current, rng, allow_job_exchange=params.job_exchange)
                 if move is not None and move[0].missing <= best.missing:
                     current = move[0]
     return best

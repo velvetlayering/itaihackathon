@@ -15,3 +15,11 @@ A van already driving reaches the next node before following the new plan.
 Its load is tied to that van. Already idle vans stay idle so the v2 replay,
 which has no wait action, reproduces the schedule. The reroute log records
 when and where a path changed and which remaining edges replaced it.
+
+## Optional search settings
+
+Independent SA restarts can run in separate processes. Whole-job exchange is an
+optional neighbour shared by SA and Tabu. The comparison command gives each
+algorithm the same search time and validates the results with benchmark v2.
+Default solver calls keep the upstream settings and random move sequence.
+See [extension commands and limits](3_optimization_extensions.md).

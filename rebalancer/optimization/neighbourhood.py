@@ -132,6 +132,33 @@ def swap_targets(problem: PlanningProblem, solution: Solution, rng: Random) -> M
     return (result, frozenset({a_id, b_id})) if result else None
 
 
+def exchange_jobs(
+    problem: PlanningProblem, solution: Solution, rng: Random
+) -> Move | None:
+    """Swap whole jobs between vans, leaving their quantities unchanged."""
+    assigned = sorted(
+        job_id for job_id in solution.jobs.keys() - solution.unassigned
+        if not solution.jobs[job_id].on_board
+    )
+    if len(assigned) < 2:
+        return None
+    first = rng.choice(assigned)
+    first_van = _van_of(solution, first)
+    others = [job_id for job_id in assigned if _van_of(solution, job_id) != first_van]
+    if not others:
+        return None
+    second = rng.choice(others)
+    second_van = _van_of(solution, second)
+    changes = {}
+    for index, old, new in ((first_van, first, second), (second_van, second, first)):
+        changes[index] = tuple(
+            new if token == old else -new if token == -old else token
+            for token in solution.routes[index]
+        )
+    result = replace_routes(problem, solution, changes)
+    return (result, frozenset({first, second})) if result else None
+
+
 def split_job(problem: PlanningProblem, solution: Solution, rng: Random) -> Move | None:
     """Cut a job in two and give the new part to any van (split visits)."""
     job_id = _pick_assigned(solution, rng)
@@ -272,8 +299,14 @@ _WEIGHTS = [weight for _, weight in _MOVES]
 
 
 def random_neighbour(
-    problem: PlanningProblem, solution: Solution, rng: Random
+    problem: PlanningProblem,
+    solution: Solution,
+    rng: Random,
+    *,
+    allow_job_exchange: bool = False,
 ) -> Move | None:
+    if allow_job_exchange and rng.random() < 0.03:
+        return exchange_jobs(problem, solution, rng)
     if solution.missing and rng.random() < 0.05:
         return serve_unassigned(problem, solution, rng)
     if rng.random() < 0.02:
