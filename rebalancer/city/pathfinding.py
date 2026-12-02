@@ -96,6 +96,7 @@ class PathFinder:
                 if neighbour in closed:
                     continue
                 cost = g[node] + self._minutes[road.id]
+                # PB-04: Equal travel times keep the first path regardless of distance.
                 if cost < g.get(neighbour, float("inf")):
                     g[neighbour] = cost
                     parent[neighbour] = (node, road.id)
