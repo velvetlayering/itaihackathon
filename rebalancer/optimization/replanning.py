@@ -15,7 +15,9 @@ from dataclasses import dataclass
 from time import perf_counter
 
 from rebalancer.core.models import Plan, Stop
+from rebalancer.optimization.annealing import AnnealingParams
 from rebalancer.optimization.solver import improve
+from rebalancer.optimization.tabu import TabuParams
 from rebalancer.planning.greedy import greedy, insert_all, pair_zones
 from rebalancer.planning.problem import PlanningProblem
 from rebalancer.planning.solution import (
@@ -155,13 +157,19 @@ def reoptimise(
     algorithm: str = "sa",
     seed: int = 0,
     effort: float = REPLAN_EFFORT,
+    *,
+    annealing_params: AnnealingParams | None = None,
+    tabu_params: TabuParams | None = None,
+    sa_workers: int = 1,
 ) -> ReplanResult:
     """Stage 2. `stops_per_van` is the stage 1 plan that must be beaten."""
     started = perf_counter()
     baseline = _repair(problem, stops_per_van)
     starts = [baseline, _repair(problem, stops_per_van, add_work=True), greedy(problem)]
     best = min(starts, key=lambda solution: solution.key)
-    best = improve(problem, best, algorithm, seed, effort)
+    best = improve(problem, best, algorithm, seed, effort,
+                   annealing_params=annealing_params, tabu_params=tabu_params,
+                   sa_workers=sa_workers)
     accepted = best.key < baseline.key
     chosen = best if accepted else baseline
     runtime = perf_counter() - started
