@@ -94,6 +94,7 @@ def _check_replay(simulation: Simulation, result: dict[str, Any]) -> float:
     stations = simulation.scenario.station_ids
     replayed = {route["truck_id"]: route for route in result["routes"]}
     stock = {station: simulation.inventory[node] for node, station in stations.items()}
+    # PB-10: Matching totals do not establish that the exported trace matches the drive.
     if stock != result["final_stock"]:
         raise RuntimeError(f"{simulation.scenario.id}: replayed station stocks differ")
     unexported_km = 0.0
