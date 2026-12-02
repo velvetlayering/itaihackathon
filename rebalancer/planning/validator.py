@@ -29,6 +29,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
         node, clock, load, km = van.node, van.ready_min, van.load, 0.0
         for number, leg in enumerate(route.legs, start=1):
             where = f"{van.id}, stop {number} ({leg.stop.zone})"
+            # PB-08: Departure and path totals are unchecked, and an empty path can raise.
             nodes, road_ids = leg.path.nodes, leg.path.road_ids
             if nodes[0] != node or nodes[-1] != leg.stop.zone:
                 errors.append(f"{where}: the path does not join the two stops")
