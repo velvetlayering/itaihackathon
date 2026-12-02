@@ -37,6 +37,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
             minutes = 0.0
             for a, b, road_id in zip(nodes, nodes[1:], road_ids):
                 road = city.roads[road_id]
+                # PB-02: Comparing endpoints as sets accepts reversed directed roads.
                 if {a, b} != {road.a, road.b}:
                     errors.append(f"{where}: road {road_id} does not join {a} and {b}")
                 if road_id in conditions.closed:
