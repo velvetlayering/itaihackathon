@@ -175,6 +175,7 @@ def compare_fleets(
         ]
         if results:
             # The larger fleet can replay the previous solution with its extra vans idle.
+            # PB-16: The report cannot distinguish a carried-over winner from a new fleet run.
             previous = results[-1].run
             runs.append(replace(previous, evaluation=official.evaluate(fleet, previous.solution)))
         results.append(FleetResult(size, min(runs, key=lambda run: run.totals.key)))
