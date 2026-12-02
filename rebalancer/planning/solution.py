@@ -238,6 +238,7 @@ def explain_unserved(problem: PlanningProblem, routes: list[VanRoute]) -> list[U
     # Group the remaining zones by the area (connected component) of the vans.
     seen: set[str] = set()
     for van in problem.vans:
+        # PB-05: Reachability from one van does not imply a path between these stations.
         area = [z for z in remaining if z not in seen and problem.reachable(van.node, z)]
         if not area:
             continue
