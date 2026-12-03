@@ -199,6 +199,7 @@
   .skip:not(:focus) { clip-path: inset(50%); }
   .fleet-table { width: 100%; text-align: left; font-size: 12px; border-collapse: collapse; }
   .fleet-table th, .fleet-table td { padding: 4px; border-bottom: 1px solid var(--border-strong); }
+  .fleet-table .fleet-best td { background: var(--accent-soft); font-weight: 700; }
   @media (max-width: 760px) {
     body { display: block; height: auto; overflow: auto; }
     #canvas-wrap { height: 76vh; height: 76dvh; min-height: 510px; }
@@ -1682,6 +1683,9 @@ byId("btn-fleet").onclick = () => {
   if (!caseData) return;
   withBusy("Comparing fleets…", async () => {
     const rows = await request("/api/fleet", {case: caseData, ...choices()});
+    const best = rows.filter(row => row.complete).sort((a, b) =>
+      Number(fmt(a.makespan_min, 2)) - Number(fmt(b.makespan_min, 2)) || a.vans - b.vans
+    )[0];
     const table = document.createElement("table");
     table.className = "fleet-table";
     table.createCaption().textContent = "Fleet sizes on this case";
@@ -1695,6 +1699,10 @@ byId("btn-fleet").onclick = () => {
     const body = table.createTBody();
     for (const item of rows) {
       const row = body.insertRow();
+      if (item === best) {
+        row.className = "fleet-best";
+        row.title = "Fastest complete result (fewest vans on a tie)";
+      }
       for (const data of [item.vans, item.used, item.complete ? "Yes" : "No",
         item.missing, fmt(item.km, 2), fmt(item.makespan_min, 2)])
         row.insertCell().textContent = data;
