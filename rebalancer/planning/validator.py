@@ -29,6 +29,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
         node, clock, load, km = van.node, van.ready_min, van.load, 0.0
         for number, leg in enumerate(route.legs, start=1):
             where = f"{van.id}, stop {number} ({leg.stop.zone})"
+            # PB-08: Departure and path totals are unchecked, and an empty path can raise.
             nodes, road_ids = leg.path.nodes, leg.path.road_ids
             if nodes[0] != node or nodes[-1] != leg.stop.zone:
                 errors.append(f"{where}: the path does not join the two stops")
@@ -37,6 +38,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
             minutes = 0.0
             for a, b, road_id in zip(nodes, nodes[1:], road_ids):
                 road = city.roads[road_id]
+                # PB-02: Comparing endpoints as sets accepts reversed directed roads.
                 if {a, b} != {road.a, road.b}:
                     errors.append(f"{where}: road {road_id} does not join {a} and {b}")
                 if road_id in conditions.closed:
@@ -74,6 +76,7 @@ def validate_plan(problem: PlanningProblem, plan: Plan) -> list[str]:
         if route.legs and clock > problem.horizon_min + _EPS:
             errors.append(f"{van.id}: finishes after the deadline")
 
+    # PB-09: A van ID can overwrite a station node's leftover in this union.
     actual = {zone: amount for zone, amount in left.items() if amount} | stuck
     reported: dict[str, int] = {}
     for item in plan.unserved:

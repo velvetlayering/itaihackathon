@@ -61,6 +61,7 @@ def run_report(run: Run) -> str:
 def comparison(rows: list[tuple[str, tuple[Run, ...]]]) -> str:
     entries = []
     for name, runs in rows:
+        # PB-15: The time column belongs to the distance-ranked winner.
         best = min(runs, key=lambda run: run.totals.key).totals
         entries.append([
             name, f"{sum(run.totals.complete for run in runs)}/{len(runs)}",

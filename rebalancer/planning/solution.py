@@ -106,6 +106,7 @@ def evaluate_route(
             if job.source is None:
                 if job.van != van_index:
                     return None
+            # PB-07: A repeated drop still passes the pickup check and may make load negative.
             elif -token not in picked:
                 return None  # drop-off before pickup
         if zone != stop:
@@ -238,6 +239,7 @@ def explain_unserved(problem: PlanningProblem, routes: list[VanRoute]) -> list[U
     # Group the remaining zones by the area (connected component) of the vans.
     seen: set[str] = set()
     for van in problem.vans:
+        # PB-05: Reachability from one van does not imply a path between these stations.
         area = [z for z in remaining if z not in seen and problem.reachable(van.node, z)]
         if not area:
             continue

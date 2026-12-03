@@ -28,6 +28,7 @@ class RunTotals:
 
     @property
     def key(self) -> tuple[bool, int, float, float]:
+        # PB-19: The planner rounds distance to metres, so the two rankings can differ.
         return (not self.complete, self.missing, round(self.km, 6), round(self.makespan_min, 6))
 
 
@@ -75,12 +76,14 @@ def run_plan(
     scenario: Scenario, algorithm: str, seed: int = 1, effort: float = 1.0,
     *, problem: PlanningProblem | None = None,
 ) -> Run:
+    # PB-12: Batch runs supply a prebuilt problem, so their times omit path preparation.
     started = perf_counter()
     if problem is None:
         problem = problem_from_scenario(scenario)
     plan = solve(problem, algorithm, seed, effort)
     if errors := validate_plan(problem, plan):
         raise RuntimeError(f"Invalid plan for {scenario.id}: {errors[:3]}")
+    # PB-13: The simulation uses its own replanning budget independently of effort.
     simulation = Simulation(scenario, plan, algorithm, seed)
     simulation.run_to_end()
     solution = official.solution_from_simulation(simulation)
@@ -94,6 +97,7 @@ def _check_replay(simulation: Simulation, result: dict[str, Any]) -> float:
     stations = simulation.scenario.station_ids
     replayed = {route["truck_id"]: route for route in result["routes"]}
     stock = {station: simulation.inventory[node] for node, station in stations.items()}
+    # PB-10: Matching totals do not establish that the exported trace matches the drive.
     if stock != result["final_stock"]:
         raise RuntimeError(f"{simulation.scenario.id}: replayed station stocks differ")
     unexported_km = 0.0
@@ -109,13 +113,16 @@ def _check_replay(simulation: Simulation, result: dict[str, Any]) -> float:
         ):
             raise RuntimeError(f"{simulation.scenario.id}: replayed route differs for {van.id}")
         unexported_km += extra_km
+    # PB-18: The unexported driving time is checked and then discarded.
     return unexported_km
 
 
 def run_baseline(scenario: Scenario, method: str) -> Run:
     started = perf_counter()
     solution = official.baseline_solution(scenario.official_case, method)
+    # PB-03: The reference Greedy can exceed the deadline and abort the batch.
     evaluation = official.evaluate(scenario, solution)
+    # PB-17: The evaluator counts blocked legs, while planner logs include reassignment.
     reroutes = [
         {"truck_id": route["truck_id"], **entry}
         for route in evaluation["routes"] for entry in route["reroutes"]
@@ -171,6 +178,7 @@ def compare_fleets(
         ]
         if results:
             # The larger fleet can replay the previous solution with its extra vans idle.
+            # PB-16: The report cannot distinguish a carried-over winner from a new fleet run.
             previous = results[-1].run
             runs.append(replace(previous, evaluation=official.evaluate(fleet, previous.solution)))
         results.append(FleetResult(size, min(runs, key=lambda run: run.totals.key)))
